@@ -13,30 +13,18 @@ body { overflow-x: hidden; }
 .btn-ghost { background: rgba(246, 245, 242, .88); color: var(--text); border-color: rgba(43, 45, 47, .25); }
 .btn-ghost:hover { background: var(--surface); border-color: var(--text); color: var(--text); }
 
-/* richiamo urgenze grandine: striscia ambra fissa in alto */
-:root { --hail-h: 40px; }
-.hail-bar {
-  position: fixed; inset: 0 0 auto 0; z-index: 21; height: var(--hail-h);
-  display: flex; align-items: center; justify-content: center; gap: .4em;
-  background: var(--accent); color: var(--text); text-decoration: none; font-size: 15px;
-}
-.hail-bar strong { white-space: nowrap; display: inline-flex; align-items: center; gap: .3em; }
-
 /* cornetta (simbolo #i-phone in index.html): prende il colore del testo intorno */
 .icon { display: inline-block; flex: none; vertical-align: middle; fill: currentColor; }
-.hail-bar .icon { width: 18px; height: 18px; margin-right: .1em; }
 .btn .icon { width: 20px; height: 20px; margin: -2px 10px -2px -2px; }
 .btn [data-c="phone"] { white-space: nowrap; } /* il numero non si spezza a metà */
-.hail-bar:hover strong { text-decoration: underline; }
-.hail-bar:focus-visible { outline: 3px solid var(--text); outline-offset: -5px; }
 
 /* barra in alto */
 .topbar {
-  position: fixed; inset: var(--hail-h) 0 auto 0; z-index: 20; display: flex; justify-content: space-between; align-items: center;
+  position: fixed; inset: 0 0 auto 0; z-index: 20; display: flex; justify-content: space-between; align-items: center;
   padding: 14px clamp(20px, 4vw, 56px); pointer-events: none;
 }
 .topbar > * { pointer-events: auto; }
-.brand { font-weight: 700; letter-spacing: .01em; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+.brand { font-weight: 700; font-stretch: 115%; letter-spacing: .01em; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
 /* logo provvisorio (public/img/logo.png, fondo trasparente): l'altezza fissa basta, la larghezza segue */
 /* logo senza fondo: le linee grigie diventano antracite scuro (leggibili sul cielo azzurro e sui fondi chiari);
    sul cielo notturno diventano chiare (regola .sky-dark più sotto) */
@@ -54,7 +42,9 @@ body { overflow-x: hidden; }
 .label-short { display: none; }
 
 /* scena 3D (con gli sfondi) e velo per il titolo */
-#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; }
+/* altezze della scena e dell'intro in lvh (schermo intero, barra degli indirizzi nascosta): non
+   cambiano quando sul telefono la barra compare o scompare; vh resta per i browser senza lvh */
+#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 0; display: block; }
 /* velo chiaro a sinistra per leggere il titolo sul tetto, senza perdere il tono caldo */
 .scrim {
   position: fixed; inset: 0; z-index: 1; pointer-events: none;
@@ -63,14 +53,17 @@ body { overflow-x: hidden; }
 main { position: relative; z-index: 2; }
 
 /* intro */
-.intro { height: 570vh; } /* intro accorciata di un terzo (era 800vh): circa 62vh di scroll per strato */
-.intro-sticky { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+.intro { height: 570vh; height: 570lvh; } /* intro accorciata di un terzo (era 800vh): circa 62vh di scroll per strato */
+.intro-sticky { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; }
 .hero, .caption {
   position: absolute; left: clamp(20px, 6vw, 96px); top: 50%; transform: translateY(-50%);
   max-width: min(30rem, 42vw);
 }
-.hero h1 { font-size: clamp(36px, 5vw, 68px); line-height: 1.04; letter-spacing: -.02em; margin: 0 0 18px; font-weight: 700; }
+.hero { max-width: min(34rem, 44vw); }
+.hero h1 { font-size: clamp(36px, 4.3vw, 62px); line-height: 1.04; letter-spacing: -.02em; margin: 0 0 18px; font-weight: 700; text-wrap: balance; }
 .lead { font-size: clamp(17px, 1.4vw, 20px); color: var(--muted); margin: 0 0 28px; max-width: 26rem; }
+/* sottotitolo sopra le tegole: antracite e un po' più pieno, per leggerlo anche dove il velo è più trasparente */
+.hero .lead { color: var(--text); font-weight: 500; text-wrap: pretty; }
 .scroll-hint { margin-top: 40px; font-size: 14px; color: var(--muted); }
 .scroll-hint::before { content: ''; display: inline-block; width: 28px; height: 1px; background: currentColor; vertical-align: middle; margin-right: 10px; }
 
@@ -112,7 +105,7 @@ main { position: relative; z-index: 2; }
 /* dopo l'intro */
 /* la sezione successiva comincia a salire mentre la mansarda finisce di apparire: nessun tratto vuoto */
 /* il riquadro sta in basso: la finestra della mansarda è al centro in alto e non va mai coperta */
-.after { position: relative; min-height: 100vh; margin-top: -40vh; display: flex; align-items: flex-end; padding: 0 clamp(20px, 6vw, 96px) 7vh; outline: none; }
+.after { position: relative; min-height: 100vh; min-height: 100lvh; margin-top: -40vh; margin-top: -40lvh; display: flex; align-items: flex-end; padding: 0 clamp(20px, 6vw, 96px) 7vh; outline: none; }
 .panel { background: rgba(246, 245, 242, .92); border-radius: var(--radius); padding: 36px 40px; max-width: 32rem; box-shadow: 0 10px 40px rgba(43, 45, 47, .08); }
 .panel h2 { margin: 0 0 10px; font-size: 28px; }
 .panel p { margin: 0; color: var(--muted); }
@@ -204,13 +197,75 @@ main { position: relative; z-index: 2; }
 .chip input:checked + span::before { content: ''; width: 7px; height: 12px; margin: -3px 10px 0 0; border: solid var(--accent); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .chip input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
 .rq-type.invalid .chip span { border-color: var(--error); }
+/* urgenza: casella e "Chiama ora" */
+.rq-check { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 0 14px; font-size: 16px; font-weight: 600; cursor: pointer; }
+.rq-check input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--text); cursor: pointer; }
+.rq-urgent { margin: 0 0 20px; padding: 14px 16px; border-radius: 12px; background: rgba(163, 52, 31, .08); border-left: 4px solid var(--error); }
+.rq-urgent[hidden] { display: none; }
+.rq-urgent-text { margin: 0 0 10px; font-weight: 600; color: var(--error); }
+/* "Chiama ora" e numero: se non c'è posto il numero va intero sulla riga sotto */
+.rq-call { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: .5em; min-height: 52px; max-width: 100%; text-align: center; }
+.rq-call-label, .rq-call-num { white-space: nowrap; }
+.rq-call-num { font-weight: 400; }
+
+/* giorno e fascia preferiti */
+.rq-slot { border: 0; padding: 0; }
+.rq-slot legend { display: block; font-weight: 600; font-size: 16px; margin: 0 0 2px; padding: 0; }
+.rq-slot-hint { margin: 0 0 10px; color: var(--muted); font-size: 15px; }
+.rq-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 560px; }
+.rq-day {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 64px; padding: 6px 2px;
+  border-radius: 12px; border: 1px solid rgba(43, 45, 47, .32); background: #fff; color: var(--text); cursor: pointer;
+  line-height: 1.15; transition: background-color .15s, border-color .15s, color .15s;
+}
+.rq-day:hover:not(:disabled) { border-color: var(--text); }
+.rq-day:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.rq-day-wd, .rq-day-m { font-size: 12px; }
+.rq-day-n { font-size: 18px; font-weight: 600; }
+.rq-day[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: #fff; }
+.rq-day:disabled { cursor: default; background: transparent; border-style: dashed; color: #8a8d90; }
+.rq-slots { margin: 14px 0 0; max-width: 560px; }
+.rq-slots[hidden] { display: none; }
+.rq-slots-title { margin: 0 0 8px; font-weight: 600; font-size: 15px; }
+.rq-slots-title::first-letter { text-transform: uppercase; }
+.rq-slot-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rq-band { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-height: 52px; padding: 6px 4px;
+  border-radius: 12px; border: 1px solid rgba(43, 45, 47, .32); background: #fff; font-weight: 600; font-size: 16px; cursor: pointer; text-align: center; }
+.rq-band input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.rq-band:hover:not(.is-busy) { border-color: var(--text); }
+.rq-band:has(input:checked) { background: var(--text); border-color: var(--text); color: #fff; }
+.rq-band:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* occupata: rosso trasparente, orario barrato, non si sceglie */
+.rq-band.is-busy { cursor: not-allowed; background: rgba(163, 52, 31, .1); border-color: rgba(163, 52, 31, .35); color: var(--error); }
+.rq-band.is-busy input { cursor: not-allowed; }
+.rq-band.is-busy .rq-slot-time { text-decoration: line-through; text-decoration-thickness: 2px; }
+.rq-slot-busy { font-size: 12px; font-weight: 600; }
+.rq-slot-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+.rq-slot-note[hidden], .rq-slot-note:empty { display: none; }
+.rq-slot-clear { margin: 10px 0 0; padding: 8px 0; min-height: 44px; border: 0; background: none; color: var(--text); font-weight: 600; font-size: 15px; text-decoration: underline; cursor: pointer; }
+.rq-slot-clear[hidden] { display: none; }
+@media (max-width: 520px) {
+  .rq-days { gap: 4px; }
+  .rq-day { min-height: 60px; border-radius: 10px; }
+  .rq-day-n { font-size: 17px; }
+  .rq-slot-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .rq-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
 .rq-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; }
+.rq-send:disabled { cursor: default; opacity: .75; }
+.rq-send.is-sent { opacity: 1; background: var(--surface); color: var(--text); border-color: rgba(43, 45, 47, .3); }
+.rq-whatsapp { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; }
 .rq-whatsapp .icon { color: var(--whatsapp); }
-@media (max-width: 560px) { .rq-actions .btn { width: 100%; } }
-.rq-photos { margin: 14px 0 0; color: var(--muted); font-size: 15px; }
-.rq-status:empty { display: none; }
-.rq-status { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: rgba(201, 138, 43, .14); border-left: 4px solid var(--accent); font-size: 15px; }
+@media (max-width: 560px) { .rq-actions .btn, .rq-whatsapp { width: 100%; } }
+.rq-privacy { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+/* esito dell'invio: conferma (ambra) o errore (rosso), sempre con WhatsApp */
+.rq-box { margin: 18px 0 0; padding: 16px 18px; border-radius: 12px; background: rgba(201, 138, 43, .12); border-left: 4px solid var(--accent); }
+.rq-box.is-error { background: rgba(163, 52, 31, .08); border-left-color: var(--error); }
+.rq-box-title { margin: 0 0 4px; font-weight: 700; font-stretch: 115%; font-size: 17px; }
+.rq-box.is-error .rq-box-title { color: var(--error); }
+.rq-box-text { margin: 0 0 14px; font-size: 15px; }
+.rq-photos { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
 #contatti { padding-top: clamp(48px, 6vw, 72px); }
 .footer { max-width: 1120px; margin: 0 auto; padding: clamp(56px, 8vw, 96px) clamp(20px, 6vw, 96px) 48px; color: var(--muted); font-size: 14px; }
 .footer p { margin: 0 0 6px; }
@@ -232,8 +287,6 @@ main { position: relative; z-index: 2; }
   .topbar { padding: 10px 16px; }
   .brand { font-size: 14px; max-width: 58vw; line-height: 1.25; }
   .brand-logo { height: 58px; }
-  :root { --hail-h: 48px; } /* striscia grandine: più alta, si tocca facilmente col pollice */
-  .hail-bar { font-size: 15px; }
   .hail-card { grid-template-columns: 1fr; }
   .hail-photo { width: 100%; aspect-ratio: 16 / 10; }
   .gallery { grid-template-columns: repeat(2, 1fr); }

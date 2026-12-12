@@ -1,0 +1,122 @@
+rules_version = '2';
+
+// Regole Firestore del sito MC Service (versione di PROVA).
+//
+// richieste (sopralluoghi): NESSUNA lettura pubblica.
+// - Il pubblico può SOLO creare una richiesta: campi ammessi, tipi e lunghezze controllati,
+//   stato iniziale obbligato a "da_programmare", data di creazione = ora del server.
+//   Può indicare giorno e fascia preferiti (entrambi o nessuno) e l'urgenza (sì/no).
+// - Il titolare (UID sotto) legge tutto, crea richieste a mano o ritorni (anche con indirizzo,
+//   durata e richiesta d'origine) e aggiorna stato, appuntamento, urgenza e campi di lavoro.
+//   I dati del cliente e la preferenza, una volta scritti, non si cambiano.
+//
+// disponibilita (pubblica in lettura): un documento per giorno con le sole fasce occupate,
+// senza nomi, telefoni o indirizzi. La scrive solo il titolare (dal portale).
+// impostazioni/calendario (pubblica in lettura): giorni lavorativi e ferie. Solo il titolare.
+//
+// Nessuno può cancellare. Tutto il resto del database è chiuso.
+// Gli stessi limiti sono in src/firebase/schema.js: se cambi qui, cambia anche lì.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner() {
+      return request.auth != null && request.auth.uid == 'e3W7Lbh7MSdEqqcIegWxjNRZml52';
+    }
+    function text(v, min, max) {
+      return v is string && v.size() >= min && v.size() <= max;
+    }
+    function optionalText(d, key, max) {
+      return !(key in d) || text(d[key], 0, max);
+    }
+    function isDay(v) {
+      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+    function fasce() {
+      return ['08-10', '10-12', '14-16', '16-18'];
+    }
+
+    match /richieste/{id} {
+      allow read: if isOwner();
+
+      // pubblico: solo i campi del modulo. Titolare: in più indirizzo, durata e origine
+      allow create: if validClient(request.resource.data)
+        && (request.resource.data.keys().hasOnly(['nome', 'telefono', 'zona', 'tipo', 'descrizione', 'stato', 'creataIl', 'urgente', 'giornoPreferito', 'fasciaPreferita'])
+            || (isOwner() && validOwnerExtras(request.resource.data)));
+
+      allow update: if isOwner() && validUpdate(request.resource.data);
+
+      allow delete: if false;
+
+      // dati del cliente, preferenza, urgenza e stato iniziale
+      function validClient(d) {
+        return d.keys().hasAll(['nome', 'telefono', 'tipo', 'stato', 'creataIl'])
+          && text(d.nome, 2, 80)
+          && text(d.telefono, 6, 25) && d.telefono.matches('^[0-9+ ().\\/-]+$')
+          && optionalText(d, 'zona', 80)
+          && d.tipo in ['riparazione', 'sostituzione', 'manutenzione', 'consulenza', 'grandine']
+          && optionalText(d, 'descrizione', 1000)
+          && (!('urgente' in d) || d.urgente is bool)
+          && (('giornoPreferito' in d) == ('fasciaPreferita' in d))
+          && (!('giornoPreferito' in d) || (isDay(d.giornoPreferito) && d.fasciaPreferita in fasce()))
+          && d.stato == 'da_programmare'
+          && d.creataIl == request.time;
+      }
+
+      // creazione dal portale (richiesta a mano, ritorno)
+      function validOwnerExtras(d) {
+        return d.keys().hasOnly(['nome', 'telefono', 'zona', 'tipo', 'descrizione', 'stato', 'creataIl', 'urgente', 'giornoPreferito', 'fasciaPreferita', 'indirizzo', 'durata', 'origine'])
+          && optionalText(d, 'indirizzo', 200)
+          && (!('durata' in d) || (d.durata is int && d.durata >= 15 && d.durata <= 720))
+          && optionalText(d, 'origine', 40);
+      }
+
+      // modifiche del titolare: solo i campi di lavoro e l'urgenza, con tipo e lunghezza controllati
+      function validUpdate(d) {
+        return d.diff(resource.data).affectedKeys().hasOnly(['stato', 'appuntamento', 'durata', 'indirizzo', 'nota', 'esito', 'daTornare', 'incassato', 'chiusaIl', 'urgente', 'aggiornataIl'])
+          && d.stato in ['da_programmare', 'programmata', 'completata', 'rifiutata']
+          && (!('appuntamento' in d) || d.appuntamento is timestamp)
+          && (d.stato != 'programmata' || ('appuntamento' in d && d.appuntamento is timestamp))
+          && (!('durata' in d) || (d.durata is int && d.durata >= 15 && d.durata <= 720))
+          && optionalText(d, 'indirizzo', 200)
+          && optionalText(d, 'nota', 2000)
+          && optionalText(d, 'esito', 2000)
+          && (!('daTornare' in d) || d.daTornare is bool)
+          && (!('incassato' in d) || (d.incassato is number && d.incassato >= 0 && d.incassato <= 100000))
+          && (!('chiusaIl' in d) || d.chiusaIl is timestamp)
+          && (!('urgente' in d) || d.urgente is bool)
+          && d.aggiornataIl == request.time;
+      }
+    }
+
+    // fasce occupate per giorno: id del documento = giorno (AAAA-MM-GG)
+    match /disponibilita/{giorno} {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['giorno', 'occupate', 'aggiornataIl'])
+        && request.resource.data.giorno == giorno && isDay(giorno)
+        && request.resource.data.occupate is list
+        && request.resource.data.occupate.size() <= 4
+        && request.resource.data.occupate.hasOnly(fasce())
+        && request.resource.data.aggiornataIl == request.time;
+      allow delete: if false;
+    }
+
+    // giorni lavorativi (1 = lunedì … 7 = domenica) e giorni di ferie (AAAA-MM-GG)
+    match /impostazioni/calendario {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['lavorativi', 'ferie', 'aggiornataIl'])
+        && request.resource.data.lavorativi is list
+        && request.resource.data.lavorativi.size() <= 7
+        && request.resource.data.lavorativi.hasOnly([1, 2, 3, 4, 5, 6, 7])
+        && request.resource.data.ferie is list
+        && request.resource.data.ferie.size() <= 366
+        && request.resource.data.aggiornataIl == request.time;
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

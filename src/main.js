@@ -4,7 +4,7 @@ import './styles/site.css';
 import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { company, images, colors } from './config.js';
+import { company, images, colors, requests } from './config.js';
 import { it } from './content/it.js';
 import { createStage, webglAvailable } from './scene/stage.js';
 import { createBackdrop } from './scene/backdrop.js';
@@ -32,6 +32,7 @@ for (const node of document.querySelectorAll('[data-break]')) {
   if (rest.length) node.replaceChildren(`${first},`, document.createElement('br'), rest.join(', '));
 }
 for (const node of document.querySelectorAll('[data-placeholder]')) node.placeholder = get(node.dataset.placeholder) ?? '';
+for (const node of document.querySelectorAll('[data-t-label]')) node.setAttribute('aria-label', get(node.dataset.tLabel) ?? '');
 const hrefs = { phone: company.phoneHref, whatsapp: company.whatsappHref, email: `mailto:${company.email}`, maps: company.mapsHref, instagram: company.instagram };
 for (const node of document.querySelectorAll('[data-href]')) node.href = hrefs[node.dataset.href];
 for (const node of document.querySelectorAll('[data-img]')) {
@@ -63,7 +64,7 @@ for (const [key, src] of Object.entries(images.gallery)) {
 lightbox.querySelector('button').addEventListener('click', () => lightbox.close());
 
 // ---------- richiesta di sopralluogo ----------
-setupRequest(document.querySelector('.request'), { texts: it.request, company });
+setupRequest(document.querySelector('.request'), { texts: it.request, whatsappHref: requests.whatsappHref });
 lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.close(); });
 
 const captions = {};
@@ -153,7 +154,8 @@ function start3D() {
   backdrop.setAspect(stage.camera.aspect);
   stage.scene.add(backdrop.mesh);
   // falda di coppi 3D in cui è montata la finestra (prima schermata)
-  const roof = createRoof({ background: colors.background, aluminium: colors.aluminium });
+  // la falda sfuma direttamente nel cielo dello sfondo (stesse uniform)
+  const roof = createRoof({ background: colors.background, aluminium: colors.aluminium, sky: backdrop.uniforms });
   stage.scene.add(roof.group);
 
   // cielo degli strati: luci che cambiano con il cielo e riflesso di sole sul vetro
@@ -165,11 +167,33 @@ function start3D() {
     el: { intro: document.getElementById('intro'), after: document.getElementById('dopo-intro'), roomText: document.querySelector('.room-text'), hero: document.querySelector('.hero'), scrim: document.querySelector('.scrim'), topbar, captions },
   });
 
-  backdrop.onChange = () => journey.invalidate();
+  // foto arrivata: la si carica subito nella scheda grafica (non al primo momento in cui serve)
+  backdrop.onChange = () => {
+    for (const k of ['uRoof', 'uRoom']) { const t = backdrop.uniforms[k].value; if (t) stage.renderer.initTexture(t); }
+    // solo un nuovo disegno: la foto non sposta niente. (Prima qui si rimisurava tutto: se la foto
+    // arrivava a pagina già scrollata oltre l'intro, la finestra veniva rimpicciolita.)
+    journey.redraw();
+  };
+  // Ridimensionamento. Su telefono la barra degli indirizzi che entra o esce cambia solo l'altezza
+  // della finestra (la scena e l'intro usano altezze fisse in vh): in quel caso non si ricalcola
+  // nulla, così l'animazione non salta. Si ricalcola quando cambia la larghezza (rotazione) o su
+  // computer.
+  const touch = matchMedia('(pointer: coarse)');
+  let lastW = innerWidth, lastH = innerHeight;
   addEventListener('resize', () => {
+    const w = innerWidth, h = innerHeight;
+    if (touch.matches && w === lastW && Math.abs(h - lastH) < 200) return;
+    lastW = w; lastH = h;
     stage.resize(); backdrop.setAspect(stage.camera.aspect); loadRoom(); journey.invalidate(); ScrollTrigger.refresh();
   });
+  // con il carattere definitivo (Archivo) le didascalie cambiano altezza: la zona della finestra
+  // si misura di nuovo una volta, appena il carattere è pronto (di solito prima del primo scroll)
+  document.fonts?.ready.then(() => journey.invalidate());
   stage.render(); // primo disegno subito: se fallisce lo si scopre qui, non a pagina "pronta"
+  // scena, texture e cielo pronti prima del primo scroll (vedi journey.prewarm): subito dopo il
+  // primo disegno, appena la pagina è libera, così non ritarda la comparsa del sito
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+  requestAnimationFrame(() => idle(() => { try { journey.prewarm(); } catch (e) { stop3D(e); } }, { timeout: 1200 }));
   // Pioggia: si anima solo mentre è visibile, a 30 fotogrammi al secondo (leggera sul telefono),
   // e mai con "riduci movimento" (resta ferma).
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -185,7 +209,7 @@ function start3D() {
   };
   gsap.ticker.add(tick);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gsap.ticker.remove(tick); stop3D('contesto WebGL perso'); });
-  window.__site = { lenis, journey, stage, win, roof };
+  window.__site = { lenis, journey, stage, win, roof, backdrop };
   return journey;
 }
 let journey3D = null;

@@ -158,14 +158,27 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
 
   // Zona libera misurata sulla pagina: sotto la barra in alto e (su telefono) sopra la didascalia
   // più alta, così la pila non finisce mai sotto i testi, qualunque sia l'altezza dello schermo.
+  // La misura non dipende dallo scroll: si ricalcola anche a pagina già scrollata (foto della
+  // mansarda che arriva tardi, rotazione), e deve dare sempre lo stesso risultato.
   function measuredRegion(R, portrait) {
-    const H = innerHeight;
+    // altezza del disegno, non della finestra del browser: su telefono la barra degli indirizzi
+    // che si ritrae cambia innerHeight, non la scena
+    const H = stage.renderer.domElement.clientHeight || innerHeight;
     const toNdc = (px) => 1 - (2 * px) / H;
     const reg = { ...R.layers };
+    // barra in alto: è fissa, la sua posizione non cambia scrollando
     const bar = el.topbar?.getBoundingClientRect();
     if (bar) reg.y1 = Math.min(reg.y1, toNdc(bar.bottom + 12));
     if (portrait) {
-      const tops = Object.values(el.captions).map((c) => c.getBoundingClientRect().top - (Number(gsap.getProperty(c, 'y')) || 0));
+      // didascalie: posizione rispetto al riquadro fisso dell'intro (che durante l'intro sta in cima
+      // allo schermo, alto quanto la scena), non rispetto allo schermo. Prima era rispetto allo
+      // schermo: oltre l'intro il riquadro sale con la pagina, le didascalie sembravano più in alto
+      // e la finestra veniva rimpicciolita.
+      const tops = Object.values(el.captions).map((c) => {
+        const box = c.closest('.intro-sticky') || c.offsetParent;
+        const origin = box ? box.getBoundingClientRect().top : 0;
+        return c.getBoundingClientRect().top - origin - (Number(gsap.getProperty(c, 'y')) || 0);
+      });
       if (tops.length) reg.y0 = Math.max(reg.y0, toNdc(Math.min(...tops) - 16));
     }
     return reg;
@@ -276,8 +289,12 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     } else backdrop.setHole(hole, 0);
     el.scrim.style.opacity = S.roof;
 
-    // cielo degli strati e luci della finestra adatte a ogni fase
-    backdrop.set({ sky: S.sky });
+    // cielo degli strati e luci della finestra adatte a ogni fase.
+    // Dietro la falda c'è già il cielo grigio (la falda copre tutto lo schermo): appena comincia
+    // a sfumare, si dissolve in quel cielo, mai nel fondo chiaro. Con la falda piena il cielo
+    // non si calcola (non si vede).
+    const skyShown = S.roof < 0.999 ? Math.max(S.sky, 1) : S.sky;
+    backdrop.set({ sky: skyShown });
     v.set(0, 0, 0).applyMatrix4(win.root.matrixWorld).project(cam);
     backdrop.setFocus((v.x + 1) / 2, (v.y + 1) / 2);
     // entrando nella mansarda le luci tornano diurne insieme alla stanza
@@ -287,7 +304,7 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     // su cielo scuro testi e pulsanti passano ai colori chiari (finché la mansarda non copre il cielo)
     const dark = S.sky > 3.45 && S.room < 0.5;
     if (dark !== skyDark) { skyDark = dark; document.documentElement.classList.toggle('sky-dark', dark); }
-    rainActive = Math.abs(S.sky - 1) < 0.7 && S.room < 0.99;
+    rainActive = Math.abs(skyShown - 1) < 0.7 && S.roof < 0.999 && S.room < 0.99;
     dirty = true;
   }
 
@@ -296,16 +313,16 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
   const dimAll = (active) => Object.fromEntries(LAYER_ORDER.map((m) => ['d_' + m, active && m !== active ? 1 : 0]));
 
   // Durate in unità relative: l'altezza di .intro (site.css) le distribuisce sullo scroll.
-  // 1. TETTO: una breve pausa con il titolo
-  tl.to(S, { duration: 0.6 }, 0);
-
-  // 2. AVVICINAMENTO
-  tl.to(el.hero, { autoAlpha: 0, y: -30, duration: 0.5, ease: 'power1.in' }, 0.6);
-  // prima la finestra esce dritta dalla falda, poi si sposta e ruota verso gli strati
-  tl.to(S, { lift: 1, duration: 0.35, ease: 'power1.inOut' }, 0.6);
-  tl.to(S, { p1: 1, duration: 1.05, ease: 'power2.inOut' }, 0.95);
-  // il tetto (coppi, scossaline e vano insieme) sfuma verso il fondo chiaro da quando la finestra esce
-  tl.to(S, { roof: 0, duration: 0.7, ease: 'power1.inOut' }, 0.6);
+  // 1-2. TETTO e AVVICINAMENTO: un solo movimento continuo che risponde dal primo pixel di scroll
+  // (niente pausa iniziale). Le fasi si sovrappongono, così non ci sono soste tra l'una e l'altra.
+  // Il titolo sfuma piano, in modo lineare
+  tl.to(el.hero, { autoAlpha: 0, y: -30, duration: 0.9, ease: 'none' }, 0);
+  // la finestra esce dritta dalla falda già dal primo pixel (parte con velocità, non da ferma)...
+  tl.to(S, { lift: 1, duration: 0.6, ease: 'sine.out' }, 0);
+  // ...e mentre esce comincia a spostarsi e ruotare verso gli strati
+  tl.to(S, { p1: 1, duration: 1.6, ease: 'sine.inOut' }, 0.35);
+  // il tetto (coppi, scossaline e vano insieme) si dissolve direttamente nel cielo grigio
+  tl.to(S, { roof: 0, duration: 1.2, ease: 'sine.inOut' }, 0);
   // (ombra a terra disattivata nel viaggio: con la pila esplosa vista a tre quarti
   //  diventava una striscia radente; resta nell'anteprima del modello)
 
@@ -324,8 +341,9 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     } else tl.to(S, { ['e_' + n]: 1, duration: 0.6, ease: 'power2.inOut' }, t0 + 0.1);
     tl.fromTo(cap, { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.2, immediateRender: false }, t0 + 0.05);
     tl.to(cap, { autoAlpha: 0, y: -20, duration: 0.2 }, t0 + STEP - 0.3);
-    // cielo: cambia tra un testo e il successivo (il primo arriva mentre il tetto sfuma)
-    if (i === 0) tl.fromTo(S, { sky: 0 }, { sky: 1, duration: 1.0, ease: 'power1.inOut', immediateRender: false }, 1.0);
+    // cielo: cambia tra un testo e il successivo. Il primo (grigio, pioggia) è già dietro la falda
+    // quando questa comincia a sfumare (vedi apply); qui passano gradualmente solo le luci della finestra
+    if (i === 0) tl.fromTo(S, { sky: 0 }, { sky: 1, duration: 1.4, ease: 'sine.inOut', immediateRender: false }, 0.2);
     else tl.fromTo(S, { sky: i }, { sky: i + 1, duration: 0.45, ease: 'power1.inOut', immediateRender: false }, t0 - 0.22);
     // strato 2 (vetro): il sole esce e il suo riflesso attraversa la lastra
     if (n === 'glass') tl.fromTo(S, { glint: -0.4 }, { glint: 1.4, duration: 0.75, ease: 'power1.inOut', immediateRender: false }, t0 + 0.2);
@@ -379,7 +397,26 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
 
   function relayout() { layout(); apply(); }
   relayout();
-  return {
+
+  // Preparazione al caricamento: disegna in sequenza i momenti principali del viaggio (tetto che
+  // sfuma, cielo con pioggia, strati, riflesso, mansarda, velo) e torna allo stato attuale, tutto
+  // nello stesso istante: si vede solo l'ultimo disegno. Così shader, texture e cielo sono pronti
+  // prima del primo scroll e non vengono preparati durante il movimento.
+  // Solo i momenti che portano qualcosa di nuovo: falda che sfuma nel cielo con pioggia (0.6),
+  // riflesso sul vetro (3.3), tenda e notte (5.7), mansarda e velo (8.2).
+  function prewarm() {
+    const t0 = performance.now();
+    const at = tl.progress();
+    const dur = tl.duration();
+    try {
+      for (const t of [0.6, 3.3, 5.7, 8.2]) { tl.progress(t / dur); stage.render(); }
+    } finally {
+      tl.progress(at); apply();
+    }
+    stage.render();
+    api.prewarmMs = Math.round(performance.now() - t0);
+  }
+  const api = {
     timeline: tl,
     trigger: st,
     postTrigger: stPost,
@@ -390,6 +427,10 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     consumeDirty() { const d = dirty; dirty = false; return d; },
     markDirty() { dirty = true; },
     get rainActive() { return rainActive; },
-    invalidate: relayout,
+    invalidate: relayout, // misure cambiate (larghezza, rotazione, carattere): ricalcola la zona
+    redraw: apply, // cambiano solo le immagini (foto arrivata): stesse misure, si ridisegna
+    prewarm,
+    prewarmMs: null, // durata della preparazione (per le verifiche)
   };
+  return api;
 }

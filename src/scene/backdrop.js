@@ -8,6 +8,81 @@ import * as THREE from 'three';
 
 import { drawRoofTiles, drawAttic } from './placeholders.js';
 
+// ---------- cielo degli strati ----------
+// Condiviso con la falda (roof.js), che sfuma direttamente in questo stesso cielo: niente fondo chiaro
+// in mezzo. Richiede anche uViewAspect (float) e uBase (vec3, colore di fondo lineare).
+// skySRGB: colori in sRGB; skyColor: lineare.
+export const SKY_GLSL = /* glsl */`
+  uniform float uSky, uTime;
+  uniform vec2 uFocus;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+  vec3 skyPhase(int k, vec2 uv, vec2 p, float drift) {
+    if (k == 0) return pow(uBase, vec3(1.0 / 2.2));
+    if (k == 1) { // coperto: grigio chiaro, nubi basse appena accennate
+      vec3 c = mix(vec3(0.80, 0.82, 0.83), vec3(0.64, 0.67, 0.70), uv.y);
+      float n = fbm(p * 1.8 + vec2(drift, 0.0));
+      return mix(c, c * 0.86, smoothstep(0.42, 0.8, n));
+    }
+    if (k == 2) { // il cielo si apre: azzurro, nuvole bianche che si diradano, sole in alto a destra
+      vec3 c = mix(vec3(0.83, 0.90, 0.95), vec3(0.47, 0.68, 0.87), uv.y);
+      float n = fbm(p * 1.5 + vec2(drift * 1.5, 0.3));
+      c = mix(c, vec3(0.98), smoothstep(0.52, 0.78, n) * 0.8);
+      float d = length(p - vec2(0.88 * uViewAspect, 0.9));
+      return c + vec3(1.0, 0.94, 0.78) * (0.45 * exp(-d * d * 60.0) + 0.18 * exp(-d * 3.0));
+    }
+    if (k == 3) { // tardo pomeriggio: caldo vicino all'orizzonte, sole basso a destra, nubi stirate
+      vec3 c = mix(vec3(0.99, 0.84, 0.66), vec3(0.70, 0.72, 0.82), smoothstep(0.05, 1.0, uv.y));
+      float d = length(p - vec2(0.95 * uViewAspect, 0.28));
+      c += vec3(1.0, 0.6, 0.28) * 0.35 * exp(-d * 2.4);
+      float n = fbm(p * vec2(0.9, 4.0) + vec2(drift, 1.7));
+      return mix(c, vec3(1.0, 0.8, 0.66), smoothstep(0.55, 0.8, n) * 0.45);
+    }
+    // notte: blu profondo, alone più chiaro dietro la finestra (il profilo scuro si stacca), stelle
+    vec3 c = mix(vec3(0.11, 0.18, 0.34), vec3(0.04, 0.07, 0.17), uv.y);
+    float g = length(p - uFocus * vec2(uViewAspect, 1.0));
+    c += vec3(0.2, 0.27, 0.42) * exp(-g * g * 2.2);
+    vec2 sp = p * 70.0, id = floor(sp);
+    float h = hash(id);
+    if (h > 0.986) {
+      vec2 o = vec2(hash(id + 3.1), hash(id + 7.7)) * 0.6 + 0.2;
+      float s = length(fract(sp) - o);
+      c += vec3(0.92, 0.94, 1.0) * smoothstep(0.1, 0.0, s) * (0.4 + (h - 0.986) * 40.0) * smoothstep(0.2, 0.55, uv.y);
+    }
+    return c;
+  }
+  // pioggia leggera: tratti sottili e radi, appena inclinati, su due profondità
+  float rain(vec2 p) {
+    float r = 0.0;
+    for (int l = 0; l < 2; l++) {
+      float sc = l == 0 ? 55.0 : 95.0, sp = l == 0 ? 1.4 : 2.0;
+      vec2 q = vec2((p.x + p.y * 0.12) * sc, p.y * sc * 0.07 + uTime * sp);
+      vec2 id = floor(q);
+      float h = hash(id + float(l) * 17.0);
+      float x = fract(q.x) - 0.5 - (h - 0.5) * 0.6, y = fract(q.y);
+      r += step(0.86, h) * smoothstep(0.07, 0.0, abs(x)) * smoothstep(0.0, 0.25, y) * smoothstep(1.0, 0.55, y) * (l == 0 ? 0.3 : 0.18);
+    }
+    return r;
+  }
+  vec3 skySRGB(vec2 uv) {
+    if (uSky <= 0.001) return pow(uBase, vec3(1.0 / 2.2));
+    vec2 p = uv * vec2(uViewAspect, 1.0);
+    float v = clamp(uSky, 0.0, 4.0);
+    int i = int(min(floor(v), 3.0));
+    float t = smoothstep(0.0, 1.0, v - float(i));
+    float drift = v * 0.35; // le nuvole scorrono con lo scroll
+    vec3 c = mix(skyPhase(i, uv, p, drift), skyPhase(i + 1, uv, p, drift), t);
+    float wet = 1.0 - smoothstep(0.0, 0.7, abs(v - 1.0)); // pioggia solo attorno alla fase 1
+    if (wet > 0.001) c = mix(c, vec3(0.93, 0.95, 0.97), rain(p) * wet);
+    return c;
+  }
+  vec3 skyColor(vec2 uv) { return pow(skySRGB(uv), vec3(2.2)); }
+`;
+
 // ---------- quad di sfondo ----------
 
 export function createBackdrop({ base = '#ecebe8' } = {}) {
@@ -61,73 +136,7 @@ export function createBackdrop({ base = '#ecebe8' } = {}) {
         return (e.x * q.y - e.y * q.x) / length(e);
       }
 
-      // ---------- cielo degli strati (colori scritti in sRGB, convertiti alla fine) ----------
-      uniform float uSky, uTime;
-      uniform vec2 uFocus;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-      }
-      float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
-      vec3 skyPhase(int k, vec2 uv, vec2 p, float drift) {
-        if (k == 0) return pow(uBase, vec3(1.0 / 2.2));
-        if (k == 1) { // coperto: grigio chiaro, nubi basse appena accennate
-          vec3 c = mix(vec3(0.80, 0.82, 0.83), vec3(0.64, 0.67, 0.70), uv.y);
-          float n = fbm(p * 1.8 + vec2(drift, 0.0));
-          return mix(c, c * 0.86, smoothstep(0.42, 0.8, n));
-        }
-        if (k == 2) { // il cielo si apre: azzurro, nuvole bianche che si diradano, sole in alto a destra
-          vec3 c = mix(vec3(0.83, 0.90, 0.95), vec3(0.47, 0.68, 0.87), uv.y);
-          float n = fbm(p * 1.5 + vec2(drift * 1.5, 0.3));
-          c = mix(c, vec3(0.98), smoothstep(0.52, 0.78, n) * 0.8);
-          float d = length(p - vec2(0.88 * uViewAspect, 0.9));
-          return c + vec3(1.0, 0.94, 0.78) * (0.45 * exp(-d * d * 60.0) + 0.18 * exp(-d * 3.0));
-        }
-        if (k == 3) { // tardo pomeriggio: caldo vicino all'orizzonte, sole basso a destra, nubi stirate
-          vec3 c = mix(vec3(0.99, 0.84, 0.66), vec3(0.70, 0.72, 0.82), smoothstep(0.05, 1.0, uv.y));
-          float d = length(p - vec2(0.95 * uViewAspect, 0.28));
-          c += vec3(1.0, 0.6, 0.28) * 0.35 * exp(-d * 2.4);
-          float n = fbm(p * vec2(0.9, 4.0) + vec2(drift, 1.7));
-          return mix(c, vec3(1.0, 0.8, 0.66), smoothstep(0.55, 0.8, n) * 0.45);
-        }
-        // notte: blu profondo, alone più chiaro dietro la finestra (il profilo scuro si stacca), stelle
-        vec3 c = mix(vec3(0.11, 0.18, 0.34), vec3(0.04, 0.07, 0.17), uv.y);
-        float g = length(p - uFocus * vec2(uViewAspect, 1.0));
-        c += vec3(0.2, 0.27, 0.42) * exp(-g * g * 2.2);
-        vec2 sp = p * 70.0, id = floor(sp);
-        float h = hash(id);
-        if (h > 0.986) {
-          vec2 o = vec2(hash(id + 3.1), hash(id + 7.7)) * 0.6 + 0.2;
-          float s = length(fract(sp) - o);
-          c += vec3(0.92, 0.94, 1.0) * smoothstep(0.1, 0.0, s) * (0.4 + (h - 0.986) * 40.0) * smoothstep(0.2, 0.55, uv.y);
-        }
-        return c;
-      }
-      // pioggia leggera: tratti sottili e radi, appena inclinati, su due profondità
-      float rain(vec2 p) {
-        float r = 0.0;
-        for (int l = 0; l < 2; l++) {
-          float sc = l == 0 ? 55.0 : 95.0, sp = l == 0 ? 1.4 : 2.0;
-          vec2 q = vec2((p.x + p.y * 0.12) * sc, p.y * sc * 0.07 + uTime * sp);
-          vec2 id = floor(q);
-          float h = hash(id + float(l) * 17.0);
-          float x = fract(q.x) - 0.5 - (h - 0.5) * 0.6, y = fract(q.y);
-          r += step(0.86, h) * smoothstep(0.07, 0.0, abs(x)) * smoothstep(0.0, 0.25, y) * smoothstep(1.0, 0.55, y) * (l == 0 ? 0.3 : 0.18);
-        }
-        return r;
-      }
-      vec3 skyColor(vec2 uv) {
-        vec2 p = uv * vec2(uViewAspect, 1.0);
-        float v = clamp(uSky, 0.0, 4.0);
-        int i = int(min(floor(v), 3.0));
-        float t = smoothstep(0.0, 1.0, v - float(i));
-        float drift = v * 0.35; // le nuvole scorrono con lo scroll
-        vec3 c = mix(skyPhase(i, uv, p, drift), skyPhase(i + 1, uv, p, drift), t);
-        float wet = 1.0 - smoothstep(0.0, 0.7, abs(v - 1.0)); // pioggia solo attorno alla fase 1
-        if (wet > 0.001) c = mix(c, vec3(0.93, 0.95, 0.97), rain(p) * wet);
-        return pow(c, vec3(2.2));
-      }
+      ${SKY_GLSL}
 
       void main() {
         vec3 col = uSky > 0.001 ? skyColor(vUv) : uBase;

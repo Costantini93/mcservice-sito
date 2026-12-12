@@ -4,8 +4,12 @@ export default defineConfig({
   // percorsi relativi: il sito funziona anche in una sottocartella (GitHub Pages: /mcservice-sito/)
   base: './',
   build: {
-    rollupOptions: { input: { main: 'index.html', preview: 'preview.html' } },
+    // pagine: sito, anteprima del modello, portale delle richieste (/gestione, non collegato dal sito)
+    rollupOptions: { input: { main: 'index.html', preview: 'preview.html', gestione: 'gestione/index.html' } },
   },
+  // Firebase si carica solo quando serve: preparato subito, così in sviluppo Vite non ricarica la
+  // pagina la prima volta che si usa il modulo
+  optimizeDeps: { include: ['firebase/app', 'firebase/firestore', 'firebase/auth'] },
   server: {
     watch: {
       // Non sorvegliare archivi e installer (spesso bloccati da altri programmi).

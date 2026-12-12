@@ -18,6 +18,23 @@ export const company = {
   logo: 'img/logo.png',
 };
 
+// Richieste di sopralluogo: versione di PROVA con Firebase (piano Spark).
+// La configurazione web di Firebase non è segreta: la protezione la danno le regole (firestore.rules).
+export const requests = {
+  collection: 'richieste',
+  // numero di PROVA per "Invia anche su WhatsApp" dopo l'invio del modulo
+  // (i contatti del sito restano quelli di company)
+  whatsappHref: 'https://wa.me/393428691832',
+  firebase: {
+    apiKey: 'AIzaSyBK7zbXCVRE06oJrfo3nr8rAKog9PVolds',
+    authDomain: 'mc-service-prova.firebaseapp.com',
+    projectId: 'mc-service-prova',
+    storageBucket: 'mc-service-prova.firebasestorage.app',
+    messagingSenderId: '1042619404286',
+    appId: '1:1042619404286:web:be62ef84b67fb487403aaf',
+  },
+};
+
 export const colors = {
   background: '#ecebe8', // grigio chiaro caldo
   surface: '#f6f5f2',

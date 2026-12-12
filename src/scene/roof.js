@@ -5,6 +5,7 @@
 // scossaline in alluminio (laterali e superiore; sotto, il telaio appoggia sui coppi), ombra di contatto
 // e il vano scuro sotto il vetro. Tutti i materiali possono sfumare verso il colore di fondo.
 import * as THREE from 'three';
+import { SKY_GLSL } from './backdrop.js';
 
 // ---- misure (unità del modello: la finestra è larga 0.705 e alta 0.97) ----
 const COL = 0.1; // passo tra canale e coppo di copertura
@@ -91,7 +92,9 @@ function profileStrip(points, y0, y1) {
   return g;
 }
 
-export function createRoof({ background = '#ecebe8', aluminium = '#4f5457' } = {}) {
+// sky: le uniform del cielo dello sfondo (backdrop.uniforms). La falda sfuma in quel cielo,
+// pixel per pixel: si dissolve direttamente nel cielo che c'è dietro (senza, nel colore di fondo).
+export function createRoof({ background = '#ecebe8', aluminium = '#4f5457', sky = null } = {}) {
   const group = new THREE.Group();
   group.name = 'falda';
   const fade = { value: 0 };
@@ -101,9 +104,12 @@ export function createRoof({ background = '#ecebe8', aluminium = '#4f5457' } = {
   // e non dipende dal punto di vista (niente piano d'ombra sospeso, niente bordi netti).
   const invGroup = { value: new THREE.Matrix4() };
   const WIN = { c: new THREE.Vector2(0, 0.0175), h: new THREE.Vector2(0.36, 0.5025) }; // profilo del telaio sulla falda
+  const res = { value: new THREE.Vector2(1, 1) }; // dimensioni del disegno in pixel (coordinate del cielo)
+  const skyU = sky ?? { uSky: { value: 0 }, uTime: { value: 0 }, uFocus: { value: new THREE.Vector2() }, uViewAspect: { value: 1 }, uBase: { value: new THREE.Color(background) } };
   const fadeable = (m, contact = 0) => {
     m.onBeforeCompile = (s) => {
-      s.uniforms.uFade = fade; s.uniforms.uBg = bg;
+      s.uniforms.uFade = fade; s.uniforms.uBg = bg; s.uniforms.uRes = res;
+      for (const k of ['uSky', 'uTime', 'uFocus', 'uViewAspect', 'uBase']) s.uniforms[k] = skyU[k];
       s.uniforms.uInvGroup = invGroup; s.uniforms.uContact = { value: contact };
       s.uniforms.uWinC = { value: WIN.c }; s.uniforms.uWinH = { value: WIN.h };
       s.vertexShader = s.vertexShader
@@ -115,13 +121,15 @@ export function createRoof({ background = '#ecebe8', aluminium = '#4f5457' } = {
           #endif
           vRoofXY = (uInvGroup * modelMatrix * roofP).xy;`);
       s.fragmentShader = s.fragmentShader
-        .replace('void main() {', 'uniform float uFade, uContact;\nuniform vec3 uBg;\nuniform vec2 uWinC, uWinH;\nvarying vec2 vRoofXY;\nvoid main() {')
+        .replace('void main() {', `uniform float uFade, uContact, uViewAspect;\nuniform vec3 uBg, uBase;\nuniform vec2 uWinC, uWinH, uRes;\nvarying vec2 vRoofXY;\n${SKY_GLSL}\nvoid main() {`)
         .replace('#include <dithering_fragment>', `#include <dithering_fragment>
           vec2 wq = abs(vRoofXY - uWinC) - uWinH;
           float wd = length(max(wq, 0.0)) + min(max(wq.x, wq.y), 0.0);
           float wr = 0.085 + 0.06 * (1.0 - smoothstep(-0.62, -0.35, vRoofXY.y)); // più lunga verso valle
           float wk = 1.0 - uContact * exp(-max(wd, 0.0) / wr);
-          gl_FragColor.rgb *= wk;          gl_FragColor.rgb = mix(gl_FragColor.rgb, uBg, uFade);`);
+          gl_FragColor.rgb *= wk;
+          // dissolvenza nel cielo dello sfondo, nello stesso punto dello schermo (colori in sRGB)
+          if (uFade > 0.001) gl_FragColor.rgb = mix(gl_FragColor.rgb, skySRGB(gl_FragCoord.xy / uRes), uFade);`);
     };
     m.customProgramCacheKey = () => 'roof-fade-' + contact;
     return m;
@@ -208,6 +216,10 @@ export function createRoof({ background = '#ecebe8', aluminium = '#4f5457' } = {
   // l'ombra di contatto (vedi fadeable) lavora in coordinate della falda: inversa della sua posa,
   // aggiornata a ogni disegno (la falda si sposta a ogni nuova impaginazione)
   group.children[0].onBeforeRender = () => invGroup.value.copy(group.matrixWorld).invert();
+  // dimensioni del disegno per le coordinate del cielo: aggiornate prima di ogni pezzo della falda
+  group.traverse((o) => { if (o.isMesh && o !== group.children[0]) o.onBeforeRender = (r) => r.getDrawingBufferSize(res.value); });
+  const before0 = group.children[0].onBeforeRender;
+  group.children[0].onBeforeRender = (r) => { r.getDrawingBufferSize(res.value); before0(); };
 
   // La falda si disegna prima della finestra e poi si azzera la profondità: la finestra (che sta
   // sopra il tetto) non viene mai coperta né tagliata da un coppo, nemmeno mentre esce dalla falda,

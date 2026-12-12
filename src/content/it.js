@@ -9,19 +9,16 @@ export const it = {
     cta: 'Richiedi un sopralluogo',
     ctaShort: 'Sopralluogo', // su telefono
   },
-  // richiamo fisso in alto, sempre visibile
+  // sezione "Danni da grandine?"
   hail: {
-    bar: 'Danni da grandine? Interveniamo con urgenza:',
-    barShort: 'Grandine? Urgenze:', // su telefono
-    call: 'chiama',
     title: 'Danni da grandine?',
     text: 'Siamo disponibili per gli interventi urgenti su finestre da tetto danneggiate dalla grandine. Chiamaci e descrivici il danno.',
     cta: 'Chiama ora',
     photoAlt: 'Tetto in coppi con diverse finestre da tetto',
   },
   hero: {
-    title: 'Più luce sotto il tuo tetto',
-    text: 'Consulenze, manutenzioni, riparazioni e sostituzioni di finestre per tetti, a Verona.',
+    title: 'Finestre da tetto a Verona', // spazio fisso: "a" resta con "Verona"
+    text: '13 anni da tecnico in Velux. Consulenze, manutenzioni, riparazioni e sostituzioni: il lavoro lo seguo io.',
     cta: 'Richiedi un sopralluogo',
     scrollHint: 'Scorri per vedere come è fatta',
   },
@@ -112,9 +109,39 @@ export const it = {
     },
     description: 'Descrizione',
     descriptionHint: 'Per esempio: quante finestre, che problema vedi, da quanto tempo',
-    sendWhatsapp: 'Invia su WhatsApp',
-    sendEmail: 'Invia per email',
+    // urgenza (casella, oppure tipo "Danni da grandine")
+    urgent: {
+      check: 'Entra acqua o la finestra non si chiude',
+      note: 'Se è urgente, chiama',
+      call: 'Chiama ora',
+    },
+    // giorno e fascia preferiti (facoltativi)
+    slot: {
+      legend: 'Quando preferisci?',
+      hint: 'Ti confermiamo noi l’orario.',
+      days: 'Giorno preferito',
+      slots: 'Fascia',
+      busy: 'occupata',
+      closed: 'non disponibile',
+      full: 'tutto occupato',
+      loading: 'Carico gli orari disponibili…',
+      failed: 'Non riusciamo a mostrare gli orari già occupati: scegli pure, ti confermiamo noi l’orario.',
+      clear: 'Togli la preferenza',
+    },
+    send: 'Invia la richiesta',
+    sending: 'Invio in corso…',
+    sent: 'Richiesta inviata',
+    privacy: 'I dati che scrivi vengono salvati solo per ricontattarti. Informativa privacy: [DA CONFERMARE]',
     photos: 'Potrai aggiungere le foto del danno direttamente nella chat.',
+    // esito dell'invio
+    okTitle: 'Richiesta ricevuta, grazie!',
+    okText: 'Ti ricontattiamo al numero che hai indicato per fissare il sopralluogo. Se vuoi, scrivici anche su WhatsApp: il messaggio è già pronto.',
+    okWhatsapp: 'Invia anche su WhatsApp',
+    failTitle: 'Non siamo riusciti a salvare la richiesta',
+    failText: 'Può essere un problema di connessione. Puoi riprovare tra poco, oppure inviarla subito su WhatsApp: il messaggio è già pronto e quello che hai scritto resta qui.',
+    failWhatsapp: 'Invia su WhatsApp',
+    slowTitle: 'Il salvataggio sta impiegando più del previsto',
+    slowText: 'Forse la connessione è lenta: la richiesta continua a partire da sola, non serve premere di nuovo. Intanto puoi inviarla anche su WhatsApp: il messaggio è già pronto.',
     // errori accanto ai campi
     errors: {
       name: 'Scrivi il tuo nome.',
@@ -122,10 +149,7 @@ export const it = {
       phoneInvalid: 'Il numero non sembra corretto: controlla le cifre (per esempio 351 123 4567).',
       type: 'Scegli il tipo di intervento.',
     },
-    // dopo il clic: il messaggio è pronto, ma lo invia chi scrive (il sito non lo manda da solo)
-    openedWhatsapp: 'Si è aperto WhatsApp con il messaggio pronto: controllalo e premi Invia. Quello che hai scritto resta qui.',
-    openedEmail: 'Si è aperto il programma di posta con l’email pronta: controllala e premi Invia. Quello che hai scritto resta qui.',
-    // testo del messaggio
+    // testo del messaggio WhatsApp
     message: {
       heading: 'Richiesta di sopralluogo dal sito',
       name: 'Nome',
@@ -133,7 +157,169 @@ export const it = {
       area: 'Comune o zona',
       type: 'Intervento',
       description: 'Descrizione',
-      subject: 'Richiesta di sopralluogo',
+      urgent: 'URGENTE',
+      water: 'Entra acqua o la finestra non si chiude',
+      preference: 'Preferenza',
+    },
+  },
+  // portale di gestione delle richieste (/gestione, non collegato dal sito)
+  admin: {
+    title: 'Gestione richieste',
+    login: {
+      title: 'Accesso',
+      email: 'Email',
+      password: 'Password',
+      submit: 'Accedi',
+      busy: 'Accesso in corso…',
+      wrong: 'Email o password non corrette.',
+      tooMany: 'Troppi tentativi: riprova tra qualche minuto.',
+      network: 'Connessione assente: controlla la rete e riprova.',
+      generic: 'Accesso non riuscito. Riprova.',
+      notAllowed: 'Questo account non ha accesso alle richieste.',
+    },
+    logout: 'Esci',
+    // stati: la chiave è quella salvata in Firestore
+    states: {
+      da_programmare: 'Da programmare',
+      programmata: 'Programmate',
+      completata: 'Completate',
+      rifiutata: 'Rifiutate',
+    },
+    // stesso stato, al singolare (scheda)
+    state: {
+      da_programmare: 'Da programmare',
+      programmata: 'Programmata',
+      completata: 'Completata',
+      rifiutata: 'Rifiutata',
+    },
+    filtersLabel: 'Filtra per stato',
+    loading: 'Caricamento delle richieste…',
+    empty: {
+      da_programmare: 'Nessuna richiesta da programmare.',
+      programmata: 'Nessun sopralluogo programmato.',
+      completata: 'Nessuna richiesta completata.',
+      rifiutata: 'Nessuna richiesta rifiutata.',
+    },
+    error: 'Non riesco a leggere le richieste. Controlla la connessione; se il problema resta, verifica che le regole di Firestore siano pubblicate.',
+    retry: 'Riprova',
+    received: 'Arrivata',
+    appointment: 'Appuntamento',
+    area: 'Comune o zona',
+    type: 'Intervento',
+    description: 'Descrizione',
+    address: 'Indirizzo',
+    noArea: 'non indicato',
+    call: 'Chiama',
+    whatsapp: 'WhatsApp',
+    changeState: 'Stato',
+    dateTime: 'Data e ora del sopralluogo',
+    dateRequired: 'Per “Programmata” servono data e ora.',
+    duration: 'Durata',
+    minutes: 'min',
+    addressPlaceholder: 'Via, numero civico, comune',
+    note: 'Nota interna',
+    notePlaceholder: 'Visibile solo qui, non al cliente',
+    save: 'Salva',
+    saving: 'Salvataggio…',
+    saved: 'Salvato',
+    moved: 'Appuntamento spostato',
+    saveError: 'Salvataggio non riuscito. Riprova.',
+    unsaved: 'Modifiche non salvate',
+    // viste
+    views: { cards: 'Schede', calendar: 'Calendario', summary: 'Riepilogo' },
+    newRequest: '+ Nuova richiesta',
+    // sovrapposizioni (si può salvare lo stesso)
+    overlap: 'Attenzione: si accavalla con',
+    // conferma su WhatsApp al cliente: {nome}, {azienda}, {giorno}, {ora}
+    confirmWhatsapp: 'Conferma su WhatsApp',
+    confirmMessage: 'Buongiorno {nome}, sono di {azienda}. Ci vediamo {giorno} alle {ora}.',
+    navigate: 'Portami lì',
+    // chiusura dell'intervento
+    close: {
+      open: 'Chiudi intervento',
+      edit: 'Modifica chiusura',
+      title: 'Chiusura dell’intervento',
+      done: 'Cosa è stato fatto',
+      donePlaceholder: 'Per esempio: sostituito il vetro, controllata la guarnizione',
+      returnQ: 'Serve tornare?',
+      yes: 'Sì',
+      no: 'No',
+      amount: 'Importo incassato (€)',
+      amountInvalid: 'Scrivi un importo valido (per esempio 120 o 85,50).',
+      returnRequired: 'Indica se serve tornare.',
+      save: 'Salva e completa',
+      cancel: 'Annulla',
+      summary: 'Esito',
+      collected: 'Incassato',
+      needsReturn: 'Serve tornare',
+      noReturn: 'Non serve tornare',
+      planReturn: 'Programma ritorno',
+      returnCreated: 'Ritorno già creato',
+      returnDescription: 'Ritorno dopo l’intervento del {data}.',
+      returnError: 'Non sono riuscito a creare il ritorno. Riprova.',
+      isReturn: 'Ritorno di un intervento precedente',
+    },
+    // storico del cliente (stesso numero di telefono)
+    history: { title: 'Storico del cliente', none: 'Nessuna richiesta precedente con questo numero.' },
+    // calendario
+    calendar: {
+      prev: 'Precedente',
+      next: 'Successivo',
+      today: 'Oggi',
+      prevWeek: 'Settimana precedente', nextWeek: 'Settimana successiva',
+      prevDay: 'Giorno precedente', nextDay: 'Giorno successivo',
+      empty: 'Nessun intervento in questo giorno.',
+      emptyWeek: 'Nessun intervento in questa settimana.',
+      completed: 'completato',
+    },
+    // riepilogo mensile
+    summary: {
+      title: 'Riepilogo per mese',
+      month: 'Mese',
+      closed: 'Interventi chiusi',
+      total: 'Totale incassato',
+      empty: 'Ancora nessun intervento chiuso.',
+      note: 'Conta le richieste completate, nel mese in cui sono state chiuse.',
+    },
+    // nuova richiesta a mano (per chi telefona)
+    manual: {
+      title: 'Nuova richiesta',
+      text: 'Per chi telefona: dopo il salvataggio la puoi programmare subito.',
+      save: 'Salva richiesta',
+      cancel: 'Annulla',
+      error: 'Non sono riuscito a salvare la richiesta. Riprova.',
+    },
+    closeDialog: 'Chiudi',
+    // richieste urgenti
+    urgent: {
+      label: 'Urgente',
+      banner: '{n} richieste urgenti da programmare',
+      bannerOne: '1 richiesta urgente da programmare',
+      show: 'Vedi',
+      mark: 'Segna come urgente',
+      unmark: 'Togli urgenza',
+    },
+    // giorno e fascia scelti dal cliente
+    preference: {
+      label: 'Preferenza del cliente',
+      confirm: 'Conferma questa fascia',
+      force: 'Programma comunque',
+      busy: 'Nel frattempo la fascia si è occupata ({chi}). Premi di nuovo per programmare comunque.',
+      done: 'Programmata all’inizio della fascia',
+    },
+    // impostazioni del calendario (giorni proposti nel modulo del sito)
+    settings: {
+      open: 'Impostazioni',
+      title: 'Impostazioni',
+      working: 'Giorni lavorativi',
+      weekdays: ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'],
+      holidays: 'Giorni di ferie',
+      add: 'Aggiungi',
+      remove: 'Togli',
+      none: 'Nessun giorno di ferie.',
+      hint: 'Nel modulo del sito i clienti non possono scegliere i giorni non lavorativi e quelli di ferie.',
+      save: 'Salva',
+      saved: 'Impostazioni salvate',
     },
   },
   preview: {

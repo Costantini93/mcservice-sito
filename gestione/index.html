@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- area riservata: non va nei motori di ricerca e non è collegata dal sito -->
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#2b2d2f" />
+  <title>Gestione richieste</title>
+</head>
+<body class="admin">
+  <!-- accesso -->
+  <main class="login" hidden>
+    <form class="login-card" novalidate>
+      <img class="admin-logo" alt="" />
+      <h1 data-t="admin.login.title"></h1>
+      <div class="a-field">
+        <label for="a-email" data-t="admin.login.email"></label>
+        <input id="a-email" type="email" autocomplete="username" inputmode="email" required />
+      </div>
+      <div class="a-field">
+        <label for="a-pass" data-t="admin.login.password"></label>
+        <input id="a-pass" type="password" autocomplete="current-password" required />
+      </div>
+      <p class="a-error" role="alert" hidden></p>
+      <button class="a-btn a-btn-primary" type="submit" data-t="admin.login.submit"></button>
+    </form>
+  </main>
+
+  <!-- elenco delle richieste -->
+  <div class="app" hidden>
+    <header class="a-top">
+      <img class="admin-logo" alt="" />
+      <h1 data-t="admin.title"></h1>
+      <button class="a-btn a-btn-ghost a-settings" type="button" data-t="admin.settings.open"></button>
+      <button class="a-btn a-btn-ghost a-logout" type="button" data-t="admin.logout"></button>
+    </header>
+    <div class="a-tools">
+      <nav class="views" aria-label="Viste"></nav>
+      <button class="a-btn a-btn-primary a-new" type="button" data-t="admin.newRequest"></button>
+    </div>
+    <!-- vista schede -->
+    <section class="view view-cards">
+      <nav class="filters" aria-label=""></nav>
+      <!-- richieste urgenti ancora da programmare -->
+      <div class="a-urgent" role="status" hidden><span class="a-urgent-text"></span><button type="button" class="a-btn a-urgent-go" data-t="admin.urgent.show"></button></div>
+      <main class="a-main">
+        <p class="a-state" role="status"></p>
+        <ul class="cards"></ul>
+      </main>
+    </section>
+    <!-- vista calendario -->
+    <section class="view view-calendar a-main" hidden></section>
+    <!-- vista riepilogo -->
+    <section class="view view-summary a-main" hidden></section>
+  </div>
+
+  <!-- scheda aperta dal calendario (o dallo storico) -->
+  <dialog class="dlg dlg-card">
+    <div class="dlg-head"><span></span><button type="button" class="a-btn a-btn-ghost dlg-x" data-t-label="admin.closeDialog">×</button></div>
+    <ul class="dlg-body"></ul>
+  </dialog>
+  <!-- nuova richiesta a mano -->
+  <dialog class="dlg dlg-manual"></dialog>
+  <!-- impostazioni: giorni lavorativi e ferie -->
+  <dialog class="dlg dlg-settings"></dialog>
+
+  <!-- in attesa di sapere se si è già dentro -->
+  <p class="a-boot" data-t="admin.loading"></p>
+
+  <script type="module" src="/src/gestione/main.js"></script>
+</body>
+</html>
