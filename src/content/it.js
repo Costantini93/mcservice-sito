@@ -136,9 +136,6 @@ export const it = {
       subject: 'Richiesta di sopralluogo',
     },
   },
-  footer: {
-    independent: 'MC Service è un’attività indipendente, non affiliata a Velux e non partner ufficiale del marchio. Velux è un marchio dei rispettivi titolari.',
-  },
   preview: {
     title: 'Tappa 1 — Modello 3D a confronto con il riferimento',
     note: 'Montato e sovrapposizione usano la stessa camera, prospettiva e posa calcolate sulla foto.',
