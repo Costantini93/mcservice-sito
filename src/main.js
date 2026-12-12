@@ -1,0 +1,205 @@
+import 'lenis/dist/lenis.css';
+import './styles/base.css';
+import './styles/site.css';
+import Lenis from 'lenis';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { company, images, colors } from './config.js';
+import { it } from './content/it.js';
+import { createStage, webglAvailable } from './scene/stage.js';
+import { createBackdrop } from './scene/backdrop.js';
+import { createWindow } from './scene/window.js';
+import { createJourney } from './journey.js';
+import { createRoof } from './scene/roof.js';
+import { createSkyLights, createGlint } from './scene/sky.js';
+import { setupRequest } from './request.js';
+
+gsap.registerPlugin(ScrollTrigger);
+
+// ---------- testi da src/content/it.js ----------
+const get = (path) => path.split('.').reduce((o, k) => o?.[k], it);
+document.title = it.meta.title;
+document.querySelector('meta[name="description"]').content = it.meta.description;
+for (const node of document.querySelectorAll('[data-t]')) {
+  const key = node.dataset.t;
+  node.textContent = key === 'company' ? company.name : get(key) ?? `[testo mancante: ${key}]`;
+}
+// ---------- dati aziendali da src/config.js ----------
+for (const node of document.querySelectorAll('[data-c]')) node.textContent = company[node.dataset.c] ?? '';
+// a capo dopo la prima virgola (indirizzo: via e numero, poi CAP e città)
+for (const node of document.querySelectorAll('[data-break]')) {
+  const [first, ...rest] = node.textContent.split(', ');
+  if (rest.length) node.replaceChildren(`${first},`, document.createElement('br'), rest.join(', '));
+}
+for (const node of document.querySelectorAll('[data-placeholder]')) node.placeholder = get(node.dataset.placeholder) ?? '';
+const hrefs = { phone: company.phoneHref, whatsapp: company.whatsappHref, email: `mailto:${company.email}`, maps: company.mapsHref, instagram: company.instagram };
+for (const node of document.querySelectorAll('[data-href]')) node.href = hrefs[node.dataset.href];
+for (const node of document.querySelectorAll('[data-img]')) {
+  node.src = images[node.dataset.img]; node.alt = node.dataset.alt ? get(node.dataset.alt) ?? '' : '';
+}
+const logo = document.querySelector('.brand-logo');
+if (company.logo) {
+  // il logo contiene già il nome: il testo resta solo per i lettori di schermo (logo con alt vuoto,
+  // così il nome non si legge due volte). Se il file manca, torna visibile il nome scritto.
+  const name = logo.nextElementSibling;
+  logo.src = company.logo; logo.hidden = false; name.classList.add('sr-only');
+  logo.onerror = () => { logo.hidden = true; name.classList.remove('sr-only'); };
+}
+
+// ---------- galleria "I nostri lavori" con foto ingrandibile ----------
+const galleryList = document.querySelector('.gallery');
+const lightbox = document.querySelector('.lightbox');
+const lightboxImg = lightbox.querySelector('img');
+for (const [key, src] of Object.entries(images.gallery)) {
+  const alt = it.gallery.items[key] ?? '';
+  const li = document.createElement('li');
+  const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'thumb' });
+  btn.setAttribute('aria-label', `${it.gallery.open}: ${alt}`);
+  btn.append(Object.assign(document.createElement('img'), { src, alt: '', loading: 'lazy', decoding: 'async' }));
+  btn.addEventListener('click', () => { lightboxImg.src = src; lightboxImg.alt = alt; lightbox.showModal(); });
+  li.append(btn);
+  galleryList.append(li);
+}
+lightbox.querySelector('button').addEventListener('click', () => lightbox.close());
+
+// ---------- richiesta di sopralluogo ----------
+setupRequest(document.querySelector('.request'), { texts: it.request, company });
+lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.close(); });
+
+const captions = {};
+for (const node of document.querySelectorAll('.caption')) {
+  const c = it.layers[node.dataset.layer];
+  node.innerHTML = '';
+  const kicker = Object.assign(document.createElement('p'), { className: 'kicker', textContent: c.kicker });
+  const h2 = Object.assign(document.createElement('h2'), { textContent: c.title });
+  const p = Object.assign(document.createElement('p'), { className: 'text' });
+  // a capo voluto su schermo largo; lo spazio serve quando il CSS lo nasconde (telefono)
+  c.text.forEach((line, i) => { if (i) p.append(document.createElement('br'), ' '); p.append(line); });
+  node.append(kicker, h2, p);
+  captions[node.dataset.layer] = node;
+}
+// ---------- scroll fluido ----------
+const lenis = new Lenis({ anchors: true });
+lenis.on('scroll', ScrollTrigger.update);
+lenis.on('scroll', () => updateTopbar());
+gsap.ticker.add((time) => lenis.raf(time * 1000));
+gsap.ticker.lagSmoothing(0);
+// pulsanti "Richiedi un sopralluogo": il titolo del modulo arriva appena sotto la barra in alto
+const requestSection = document.getElementById('sopralluogo');
+for (const link of document.querySelectorAll('a[href="#sopralluogo"]')) {
+  link.addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const gap = document.querySelector('.topbar').getBoundingClientRect().bottom + 16;
+    const top = requestSection.querySelector('h2').getBoundingClientRect().top;
+    lenis.scrollTo(top + scrollY - gap, { force: true, onComplete: () => requestSection.focus({ preventScroll: true }) });
+  });
+}
+
+// ---------- indicatore circolare e Salta intro ----------
+// Facoltativi: se mancano nella pagina il sito e il 3D partono comunque (un elemento assente
+// aveva bloccato tutto lo script, e con lui la scena).
+const progressEl = document.querySelector('.progress');
+const bar = progressEl?.querySelector('.bar');
+const ui = document.querySelector('.journey-ui');
+progressEl?.setAttribute('aria-label', it.journey.progressLabel);
+const CIRC = 2 * Math.PI * 20;
+function onProgress(p) {
+  if (bar) bar.style.strokeDashoffset = (CIRC * (1 - p)).toFixed(2);
+  progressEl?.setAttribute('aria-valuenow', Math.round(p * 100));
+  // spariscono anche quando compare il testo della mansarda, per non coprirlo
+  ui?.classList.toggle('done', p > Math.min(0.995, journey3D?.roomTextAt ?? 1));
+}
+// barra in alto con fondo pieno quando il corpo del sito arriva sotto di lei
+const topbar = document.querySelector('.topbar');
+const bodyStart = document.querySelector('.after .panel'); // il primo riquadro che sale sotto la barra
+const updateTopbar = () => {
+  if (topbar && bodyStart) topbar.classList.toggle('solid', bodyStart.getBoundingClientRect().top < topbar.getBoundingClientRect().bottom);
+};
+const after = document.getElementById('dopo-intro');
+document.querySelector('.skip')?.addEventListener('click', () => {
+  // fine esatta del viaggio (la sezione successiva comincia a salire un po' prima)
+  const intro = document.getElementById('intro');
+  lenis.scrollTo(intro.offsetTop + intro.offsetHeight - innerHeight, { immediate: true, force: true });
+  after?.focus({ preventScroll: true });
+});
+
+// ---------- se il 3D non parte: immagine fissa della finestra al posto del vuoto ----------
+function showStaticWindow(reason) {
+  if (reason) console.warn('3D non disponibile, mostro l’immagine fissa:', reason);
+  document.documentElement.classList.add('no-webgl');
+  const sticky = document.querySelector('.intro-sticky');
+  if (sticky && !sticky.querySelector('.static-window')) {
+    const img = Object.assign(document.createElement('img'), {
+      className: 'static-window', src: images.reference, alt: it.fallback.windowAlt, decoding: 'async',
+    });
+    sticky.append(img);
+  }
+  ScrollTrigger.refresh();
+}
+
+// ---------- scena 3D ----------
+function start3D() {
+  const canvas = document.getElementById('scene');
+  const stage = createStage(canvas, { fov: 30, shadow: true });
+  const win = createWindow();
+  stage.scene.add(win.root);
+  stage.ground.position.y = -0.75;
+  // sfondi: foto se ci sono (config.js), altrimenti falda di coppi e mansarda disegnate
+  const backdrop = createBackdrop({ base: colors.background });
+  backdrop.load('roof', images.roof);
+  // mansarda: la foto adatta all'orientamento dello schermo (si cambia anche ruotando il telefono)
+  const loadRoom = () => backdrop.load('room', (innerWidth < innerHeight && images.roomPortrait) || images.room);
+  loadRoom();
+  backdrop.setAspect(stage.camera.aspect);
+  stage.scene.add(backdrop.mesh);
+  // falda di coppi 3D in cui è montata la finestra (prima schermata)
+  const roof = createRoof({ background: colors.background, aluminium: colors.aluminium });
+  stage.scene.add(roof.group);
+
+  // cielo degli strati: luci che cambiano con il cielo e riflesso di sole sul vetro
+  const skyLights = createSkyLights(stage);
+  const glint = createGlint(win);
+
+  const journey = createJourney({
+    stage, win, backdrop, roof, skyLights, glint, onProgress,
+    el: { intro: document.getElementById('intro'), after: document.getElementById('dopo-intro'), roomText: document.querySelector('.room-text'), hero: document.querySelector('.hero'), scrim: document.querySelector('.scrim'), topbar, captions },
+  });
+
+  backdrop.onChange = () => journey.invalidate();
+  addEventListener('resize', () => {
+    stage.resize(); backdrop.setAspect(stage.camera.aspect); loadRoom(); journey.invalidate(); ScrollTrigger.refresh();
+  });
+  stage.render(); // primo disegno subito: se fallisce lo si scopre qui, non a pagina "pronta"
+  // Pioggia: si anima solo mentre è visibile, a 30 fotogrammi al secondo (leggera sul telefono),
+  // e mai con "riduci movimento" (resta ferma).
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let lastRain = 0;
+  const tick = (time) => {
+    if (journey.rainActive && !reduceMotion.matches && !document.hidden && time - lastRain >= 1 / 30) {
+      lastRain = time;
+      backdrop.setTime(time);
+      journey.markDirty();
+    }
+    if (!journey.consumeDirty()) return;
+    try { stage.render(); } catch (e) { gsap.ticker.remove(tick); stop3D(e); }
+  };
+  gsap.ticker.add(tick);
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gsap.ticker.remove(tick); stop3D('contesto WebGL perso'); });
+  window.__site = { lenis, journey, stage, win, roof };
+  return journey;
+}
+let journey3D = null;
+function stop3D(reason) {
+  journey3D?.timeline?.kill();
+  ScrollTrigger.getAll().forEach((t) => t.kill()); // anche quelli creati prima di un errore a metà avvio
+  // i testi tornano nello stato di partenza, senza animazione
+  gsap.set(['.hero', '.scrim'], { clearProps: 'all' });
+  gsap.set(['.caption', '.room-text'], { clearProps: 'all' });
+  showStaticWindow(reason);
+}
+if (!webglAvailable()) showStaticWindow('WebGL non supportato');
+else {
+  try { journey3D = start3D(); } catch (e) { stop3D(e); }
+}
+
+window.__ready = true;
