@@ -24,7 +24,7 @@ function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10139
 
 // coppo: mezzo cilindro rastremato, con bordo spesso in basso e ombreggiatura nei vertici
 function coppoGeometry(convex) {
-  const segU = 14, segV = 6, T = 0.013;
+  const segU = 10, segV = 4, T = 0.013; // sono quasi 1.800 coppi: pochi spicchi bastano
   const pos = [], uv = [], col = [], idx = [];
   const rWide = convex ? R_COPPO * 1.08 : R_CANALE * 0.94, rNarrow = convex ? R_COPPO * 0.9 : R_CANALE * 1.06;
   const sign = convex ? 1 : -1;
@@ -68,7 +68,7 @@ function coppoGeometry(convex) {
 // macchie e striature del cotto (grigio neutro: il colore arriva da ogni coppo)
 function terracottaTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d'), r = rng(11);
+  const g = c.getContext('2d', { willReadFrequently: true }), r = rng(11); // canvas in memoria: niente attese della scheda grafica
   g.fillStyle = '#e9e9e9'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 900; i++) {
     const l = 150 + r() * 105 | 0;
@@ -87,9 +87,14 @@ function terracottaTexture() {
 // finestra sale fino alla superficie del coppo, se sta più in basso.
 function layOnTiles(flashing, covers) {
   const MARGIN = 0.007; // copre anche le piccole rotazioni casuali dei coppi
+  // solo i coppi sotto il raccordo: senza filtro si scorrono tutti, per ogni vertice
+  flashing.updateMatrixWorld(true); // non ha ancora un genitore: coordinate = coordinate della falda
+  const bounds = new THREE.Box3().setFromObject(flashing);
+  const near = covers.filter(({ p, sy }) => p.x > bounds.min.x - 0.1 && p.x < bounds.max.x + 0.1
+    && p.y + LEN * sy * 1.03 >= bounds.min.y && p.y - 0.03 * LEN <= HOLE.yBottom + 0.05);
   const height = (x, y) => {
     let h = -Infinity;
-    for (const { p, s, sy } of covers) {
+    for (const { p, s, sy } of near) {
       const dx = Math.abs(x - p.x), v = (y - p.y) / (LEN * sy);
       if (v < -0.03 || v > 1.03 || dx > R_COPPO * 1.2) continue;
       const k = THREE.MathUtils.clamp(v, 0, 1);
@@ -100,7 +105,6 @@ function layOnTiles(flashing, covers) {
     }
     return h + MARGIN;
   };
-  flashing.updateMatrixWorld(true); // non ha ancora un genitore: coordinate = coordinate della falda
   const q = new THREE.Vector3();
   flashing.traverse((o) => {
     if (!o.isMesh) return;

@@ -61,8 +61,8 @@ export const images = {
   roof: null, // tetto.jpg non trovata
   // Mansarda finale: foto orizzontale su schermi larghi, verticale su schermi verticali.
   // Se una foto non si carica (o metti null) si usa la mansarda disegnata nel codice.
-  room: 'img/mansarda.jpg', // 2720 x 1530
-  roomPortrait: 'img/mansarda-mobile.jpg', // 1530 x 2720
+  room: 'img/mansarda.webp', // 1920 x 1080
+  roomPortrait: 'img/mansarda-mobile.webp', // 1080 x 1920
   // foto del richiamo "grandine"
   hail: 'img/lavori/mcservice-tetto-grandine.jpg',
   // galleria "I nostri lavori": la chiave collega la foto alla sua descrizione in content/it.js (gallery.items)

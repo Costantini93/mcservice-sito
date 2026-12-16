@@ -24,21 +24,24 @@ const STUDIO_PRESETS = [
   { key: ['#ffdfb8', 1.7, KEY_POS], fill: 0.4, hemi: ['#ffe9cf', '#a8957e', 0.6], env: 0.85, rim: 0.25 },
   { key: ['#d5deF5', 1.5, KEY_POS], fill: 0.5, hemi: ['#a9b4cf', '#3a3d45', 0.85], env: 0.9, rim: 3.2 },
 ];
-const tmpA = new THREE.Color(), tmpB = new THREE.Color();
-const mixColor = (out, a, b, t) => out.copy(tmpA.set(a)).lerp(tmpB.set(b), t);
+const mixColor = (out, a, b, t) => out.copy(a).lerp(b, t);
+// colori e posizioni preparati una volta: apply() gira a ogni fotogramma e non deve creare niente
+const prepare = (p) => ({
+  ...p,
+  key: [new THREE.Color(p.key[0]), p.key[1], new THREE.Vector3(...p.key[2])],
+  hemi: [new THREE.Color(p.hemi[0]), new THREE.Color(p.hemi[1]), p.hemi[2]],
+});
 
 export function createSkyLights(stage) {
-  const pos = new THREE.Vector3(), pa = new THREE.Vector3(), pb = new THREE.Vector3();
+  const set = (STUDIO ? STUDIO_PRESETS : PRESETS).map(prepare);
   return {
     apply(sky) {
       const v = THREE.MathUtils.clamp(sky, 0, 4);
       const i = Math.min(3, Math.floor(v)), t = THREE.MathUtils.smoothstep(v - i, 0, 1);
-      const set = STUDIO ? STUDIO_PRESETS : PRESETS;
       const A = set[i], B = set[i + 1];
       mixColor(stage.key.color, A.key[0], B.key[0], t);
       stage.key.intensity = THREE.MathUtils.lerp(A.key[1], B.key[1], t);
-      pos.copy(pa.set(...A.key[2])).lerp(pb.set(...B.key[2]), t);
-      stage.key.position.copy(pos);
+      stage.key.position.copy(A.key[2]).lerp(B.key[2], t);
       stage.fill.intensity = THREE.MathUtils.lerp(A.fill, B.fill, t);
       mixColor(stage.hemi.color, A.hemi[0], B.hemi[0], t);
       mixColor(stage.hemi.groundColor, A.hemi[1], B.hemi[1], t);

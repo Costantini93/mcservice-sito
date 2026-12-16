@@ -42,9 +42,10 @@ export const SKY_GLSL = /* glsl */`
   }
   vec3 skyPhase(int k, vec2 uv, vec2 p, float drift) {
     if (k == 0) return pow(uBase, vec3(1.0 / 2.2));
+    // con lo sfondo da studio il cielo vecchio non si compila nemmeno (shader più corti)
     #ifdef STUDIO
     return studioPhase(k, uv, p);
-    #endif
+    #else
     if (k == 1) { // coperto: grigio chiaro, nubi basse appena accennate
       vec3 c = mix(vec3(0.80, 0.82, 0.83), vec3(0.64, 0.67, 0.70), uv.y);
       float n = fbm(p * 1.8 + vec2(drift, 0.0));
@@ -76,6 +77,7 @@ export const SKY_GLSL = /* glsl */`
       c += vec3(0.92, 0.94, 1.0) * smoothstep(0.1, 0.0, s) * (0.4 + (h - 0.986) * 40.0) * smoothstep(0.2, 0.55, uv.y);
     }
     return c;
+    #endif
   }
   // pioggia leggera: tratti sottili e radi, appena inclinati, su due profondità
   float rain(vec2 p) {
@@ -109,7 +111,7 @@ export const SKY_GLSL = /* glsl */`
 
 // ---------- quad di sfondo ----------
 
-export function createBackdrop({ base = '#ecebe8' } = {}) {
+export function createBackdrop({ base = '#ecebe8', tiles = true } = {}) {
   const uniforms = {
     uRoof: { value: null }, uRoofAspect: { value: 1 },
     uRoom: { value: null }, uRoomAspect: { value: 1 },
@@ -222,7 +224,8 @@ export function createBackdrop({ base = '#ecebe8' } = {}) {
     uniforms[which === 'roof' ? 'uRoof' : 'uRoom'].value = tex;
     uniforms[which === 'roof' ? 'uRoofAspect' : 'uRoomAspect'].value = tex.image.width / tex.image.height;
   }
-  setImage('roof', new THREE.CanvasTexture(drawRoofTiles()));
+  // i coppi disegnati servono solo se non c'è la falda 3D (tiles): altrimenti non si vedono mai
+  setImage('roof', tiles ? new THREE.CanvasTexture(drawRoofTiles()) : new THREE.DataTexture(new Uint8Array([236, 235, 232, 255]), 1, 1));
   // la mansarda serve solo a fine intro: la si disegna quando la pagina è ferma,
   // così non rallenta il primo caricamento. Fino ad allora un pixel del colore di fondo.
   setImage('room', new THREE.DataTexture(new Uint8Array([236, 235, 232, 255]), 1, 1));

@@ -31,9 +31,12 @@ export function studioBackground() {
   return t;
 }
 
-export function createStage(canvas, { fov = 30, shadow = true, background = null, pixelRatioMax = 2 } = {}) {
+// lightShadows: ombra più leggera (telefono): mappa a metà lato, con la stessa morbidezza
+export function createStage(canvas, { fov = 30, shadow = true, background = null, pixelRatioMax = 1.5, lightShadows = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioMax));
+  // il controllo degli errori obbliga ad aspettare la compilazione di ogni shader: serve solo mentre si sviluppa
+  renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -57,11 +60,11 @@ export function createStage(canvas, { fov = 30, shadow = true, background = null
   const key = new THREE.DirectionalLight(0xfff6ea, 1.5);
   key.position.set(1.3, 6, -0.4);
   key.castShadow = shadow;
-  key.shadow.mapSize.set(512, 512);
+  key.shadow.mapSize.setScalar(lightShadows ? 256 : 512);
   key.shadow.camera.left = key.shadow.camera.bottom = -0.9;
   key.shadow.camera.right = key.shadow.camera.top = 0.9;
   key.shadow.camera.near = 3; key.shadow.camera.far = 9;
-  key.shadow.radius = 22; key.shadow.blurSamples = 25; key.shadow.bias = -0.0004;
+  key.shadow.radius = lightShadows ? 11 : 22; key.shadow.blurSamples = lightShadows ? 8 : 25; key.shadow.bias = -0.0004;
   scene.add(key);
   // luce di schiarita frontale, senza ombra
   const fill = new THREE.DirectionalLight(0xffffff, 0.45);
@@ -90,4 +93,38 @@ export function createStage(canvas, { fov = 30, shadow = true, background = null
   resize();
 
   return { renderer, scene, camera, key, fill, hemi, rim, ground, resize, render: () => renderer.render(scene, camera) };
+}
+
+// Compila gli shader prima del primo disegno, senza fermare la pagina (compileAsync).
+// Due attenzioni, altrimenti three.js li ricompila al primo disegno:
+// - il numero di piani di taglio si legge dall'ultimo disegno fatto: se ne fa uno finto, minuscolo,
+//   prima di ciascun gruppo (con e senza taglio);
+// - la trasmissione del vetro ridisegna gli oggetti opachi in un buffer a parte, con shader diversi.
+export async function compileScene({ renderer, scene, camera }) {
+  const meshes = [];
+  scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const planesOf = (o) => (Array.isArray(o.material) ? o.material[0] : o.material).clippingPlanes?.length ?? 0;
+  const opaque = (o) => !o.material.transparent && !(o.material.transmission > 0);
+  const geometry = new THREE.PlaneGeometry(1e-3, 1e-3);
+  const buffer = new THREE.WebGLRenderTarget(1, 1);
+  try {
+    for (const planes of [0, 1]) {
+      const material = new THREE.MeshBasicMaterial({ clippingPlanes: planes ? [new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e6)] : null });
+      const dummy = new THREE.Mesh(geometry, material);
+      dummy.frustumCulled = false;
+      const list = meshes.filter((o) => planesOf(o) === planes);
+      const group = (items) => ({ traverse: (f) => items.forEach(f), traverseVisible: () => {} });
+      for (const [target, items] of [[buffer, list.filter(opaque)], [null, list]]) {
+        renderer.setRenderTarget(null);
+        renderer.render(dummy, camera);
+        renderer.setRenderTarget(target);
+        await renderer.compileAsync(group(items), camera, scene);
+      }
+      material.dispose();
+    }
+  } finally {
+    renderer.setRenderTarget(null);
+    buffer.dispose();
+    geometry.dispose();
+  }
 }

@@ -293,10 +293,15 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
   // luce del telaio in legno, sulla sua faccia interna
   const holeLocal = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(x * FRAME_LIGHT.w / 2, y * FRAME_LIGHT.h / 2, FRAME_LIGHT.zBack));
 
+  // oggetti riusati: apply() gira a ogni fotogramma e non ne deve creare
+  const view = { x: 0, y: 0, z: 0 };
+  let scrimShown = null;
+
   function apply() {
     // inquadratura di arrivo: pila con la tenda ancora nel legno → pila completa
-    const at = (k) => lerp(L.front[k], L.layers[k], S.e_blind);
-    const view = { x: at('x'), y: at('y'), z: at('z') };
+    view.x = lerp(L.front.x, L.layers.x, S.e_blind);
+    view.y = lerp(L.front.y, L.layers.y, S.e_blind);
+    view.z = lerp(L.front.z, L.layers.z, S.e_blind);
     // camera
     const zLayers = lerp(L.roof.z, view.z, S.p1);
     cam.fov = lerp(lerp(L.roof.fov, LAYERS_FOV, S.p1), CROSS_FOV, S.cz);
@@ -344,6 +349,11 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     // ombra sotto la finestra
     stage.ground.position.set(win.root.position.x, win.root.position.y - 0.85, 0);
     stage.ground.material.opacity = 0.15 * S.shadow;
+    stage.ground.visible = S.shadow > 0.001;
+    // la foto della mansarda copre tutto: sotto non si disegna più niente
+    const covered = S.veil >= 0.999;
+    win.root.visible = !covered;
+    backdrop.mesh.material.visible = !covered;
 
     // tetto: la falda 3D sfuma nel fondo chiaro, senza sfocature (con una foto vera del tetto
     // si usa invece lo sfondo fotografico, con la stessa dissolvenza)
@@ -368,7 +378,7 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
       const area = hole.reduce((a, p, i) => { const n = hole[(i + 1) % 4]; return a + p.x * n.y - n.x * p.y; }, 0);
       backdrop.setHole(area < 0 ? [...hole].reverse() : hole, 1);
     } else backdrop.setHole(hole, 0);
-    el.scrim.style.opacity = S.roof;
+    if (S.roof !== scrimShown) el.scrim.style.opacity = scrimShown = S.roof;
 
     // cielo degli strati e luci della finestra adatte a ogni fase.
     // Dietro la falda c'è già il cielo grigio (la falda copre tutto lo schermo): appena comincia
@@ -388,6 +398,8 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     const dark = S.sky > 3.45 && S.room < 0.5;
     if (dark !== skyDark) { skyDark = dark; document.documentElement.classList.toggle('sky-dark', dark); }
     rainActive = !STUDIO && Math.abs(skyShown - 1) < 0.7 && S.roof < 0.999 && S.room < 0.99;
+    // l'ombra si ricalcola solo quando la scena cambia (qui), non a ogni disegno
+    stage.renderer.shadowMap.needsUpdate = true;
     dirty = true;
   }
 
@@ -489,14 +501,14 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
   // prima del primo scroll e non vengono preparati durante il movimento.
   // Solo i momenti che portano qualcosa di nuovo: falda che sfuma nel cielo (0.4),
   // riflesso sul vetro (1.95), tenda e notte (4.35), mansarda e velo (6.85).
-  function prewarm() {
+  // Un momento per volta, lasciando respirare la pagina tra l'uno e l'altro (nextFrame). Nel
+  // frattempo il canvas è nascosto dietro l'immagine di attesa (main.js).
+  async function prewarm(nextFrame) {
     const t0 = performance.now();
-    const at = tl.progress();
-    const dur = tl.duration();
-    try {
-      for (const t of [0.4, 1.8, 4.2, 6.7]) { tl.progress(t / dur); stage.render(); }
-    } finally {
-      tl.progress(at); apply();
+    for (const t of [0.4, 1.8, 4.2, 6.7]) {
+      const at = tl.progress();
+      try { tl.progress(t / tl.duration()); stage.render(); } finally { tl.progress(at); apply(); }
+      await nextFrame();
     }
     stage.render();
     api.prewarmMs = Math.round(performance.now() - t0);
@@ -518,6 +530,8 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     get layout() { return L; },
     consumeDirty() { const d = dirty; dirty = false; return d; },
     markDirty() { dirty = true; },
+    // intro e "Chi sono" sono passati: sopra la scena c'è il corpo del sito, non si disegna
+    get offscreen() { return !!stPost && stPost.progress >= 1; },
     get rainActive() { return rainActive; },
     invalidate: relayout, // misure cambiate (larghezza, rotazione, carattere): ricalcola la zona
     redraw: apply, // cambiano solo le immagini (foto arrivata): stesse misure, si ridisegna

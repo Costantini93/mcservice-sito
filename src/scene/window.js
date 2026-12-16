@@ -63,14 +63,23 @@ export function loadWindowAsset(url = MODEL_URL) {
 }
 
 // ---------- materiali ----------
+const GLASS_VEIL = 0.06; // quanto ogni lastra attenua quello che ha dietro
 // Ritocchi per la scena del sito (luci e environment map diversi dal render di Blender)
 function tuneMaterial(m) {
   const n = m.name || '';
-  if (m.transmission > 0) { // vetro: rifrazione del fondo + riflessi
+  if (m.transmission > 0) { // vetro: si vede quello che c'è dietro, più i riflessi
+    // Niente trasmissione fisica: three.js ridisegnava tutta la scena una seconda volta e riconfigurava
+    // i materiali a ogni fotogramma. Su una lastra di 4 mm la rifrazione non si vede: basta velare
+    // appena il fondo e sommare i riflessi a piena forza (miscela "premoltiplicata").
     Object.assign(m, {
-      roughness: 0.02, thickness: 0.004, ior: 1.52, specularIntensity: 1, envMapIntensity: 2,
-      attenuationColor: new THREE.Color('#e4efe9'), attenuationDistance: 0.6,
+      transmission: 0, transmissionMap: null, thickness: 0, side: THREE.FrontSide,
+      roughness: 0.02, ior: 1.52, specularIntensity: 0.12, envMapIntensity: 2, // riflessi dosati sul vetro di prima
+      transparent: true, depthWrite: false, opacity: GLASS_VEIL,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
+    m.color.set('#000000'); // nessun colore proprio...
+    m.emissive.set('#090c0b'); // ...solo la leggera tinta verde-grigia del vetro
+    m.map = null;
   } else if (n.startsWith('alu_antracite')) {
     // antracite, non nero: la texture è molto scura e sul cielo il profilo diventava una sagoma
     // piatta. Si schiarisce la tinta; meno metallico, così luci e riflessi disegnano gli spessori

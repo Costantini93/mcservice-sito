@@ -6,7 +6,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { company, images, colors, requests } from './config.js';
 import { it } from './content/it.js';
-import { createStage, webglAvailable } from './scene/stage.js';
+import { createStage, compileScene, webglAvailable } from './scene/stage.js';
 import { createBackdrop } from './scene/backdrop.js';
 import { createWindow, loadWindowAsset } from './scene/window.js';
 import { createJourney } from './journey.js';
@@ -129,18 +129,28 @@ const bar = progressEl?.querySelector('.bar');
 const ui = document.querySelector('.journey-ui');
 progressEl?.setAttribute('aria-label', it.journey.progressLabel);
 const CIRC = 2 * Math.PI * 20;
+let percent = -1;
 function onProgress(p) {
   if (bar) bar.style.strokeDashoffset = (CIRC * (1 - p)).toFixed(2);
-  progressEl?.setAttribute('aria-valuenow', Math.round(p * 100));
+  const now = Math.round(p * 100);
+  if (now !== percent) progressEl?.setAttribute('aria-valuenow', percent = now); // si scrive solo se cambia
   // spariscono anche quando compare il testo della mansarda, per non coprirlo
   ui?.classList.toggle('done', p > Math.min(0.995, journey3D?.roomTextAt ?? 1));
 }
 // barra in alto con fondo pieno quando il corpo del sito arriva sotto di lei
 const topbar = document.querySelector('.topbar');
 const bodyStart = document.querySelector('.after .panel'); // il primo riquadro che sale sotto la barra
-const updateTopbar = () => {
-  if (topbar && bodyStart) topbar.classList.toggle('solid', bodyStart.getBoundingClientRect().top < topbar.getBoundingClientRect().bottom);
+// La posizione si misura solo quando cambia l'impaginazione: leggerla a ogni scroll obbligava il
+// browser a ricalcolare gli stili in mezzo all'animazione.
+let solidFrom = Infinity;
+const updateTopbar = () => topbar?.classList.toggle('solid', scrollY > solidFrom);
+const measureTopbar = () => {
+  if (topbar && bodyStart) solidFrom = bodyStart.getBoundingClientRect().top + scrollY - topbar.getBoundingClientRect().bottom;
+  updateTopbar();
 };
+ScrollTrigger.addEventListener('refresh', measureTopbar);
+addEventListener('load', measureTopbar);
+measureTopbar();
 const after = document.getElementById('dopo-intro');
 document.querySelector('.skip')?.addEventListener('click', () => {
   // fine esatta del viaggio (la sezione successiva comincia a salire un po' prima)
@@ -166,14 +176,16 @@ function showStaticWindow(reason) {
 // ---------- scena 3D ----------
 async function start3D() {
   const canvas = document.getElementById('scene');
-  const stage = createStage(canvas, { fov: 30, shadow: true });
+  canvas.style.visibility = 'hidden'; // finché non è pronta si vede l'immagine di attesa
+  const stage = createStage(canvas, { fov: 30, shadow: true, lightShadows: matchMedia('(pointer: coarse)').matches });
   stage.renderer.localClippingEnabled = true; // taglio della finestra sul piano del tetto (journey.js)
-  // modello della finestra (public/models/finestra_bilico.glb, ~2,3 MB): la scena parte quando è arrivato
+  stage.renderer.shadowMap.autoUpdate = false; // vedi journey.apply
+  // modello della finestra (public/models/finestra_bilico.glb, ~0,6 MB): la scena parte quando è arrivato
   const win = createWindow(await loadWindowAsset());
   stage.scene.add(win.root);
   stage.ground.position.y = -0.75;
   // sfondi: foto se ci sono (config.js), altrimenti falda di coppi e mansarda disegnate
-  const backdrop = createBackdrop({ base: colors.background });
+  const backdrop = createBackdrop({ base: colors.background, tiles: false }); // il tetto è la falda 3D
   backdrop.load('roof', images.roof);
   // mansarda: la foto adatta all'orientamento dello schermo (si cambia anche ruotando il telefono)
   const loadRoom = () => backdrop.load('room', (innerWidth < innerHeight && images.roomPortrait) || images.room);
@@ -216,24 +228,40 @@ async function start3D() {
   // con il carattere definitivo le didascalie cambiano altezza: la zona della finestra
   // si misura di nuovo una volta, appena il carattere è pronto (di solito prima del primo scroll)
   document.fonts?.ready.then(() => journey.invalidate());
-  stage.render(); // primo disegno subito: se fallisce lo si scopre qui, non a pagina "pronta"
-  // la scena c'è: l'immagine di attesa si toglie dopo che il disegno è arrivato sullo schermo
-  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.poster')?.remove()));
-  // scena, texture e cielo pronti prima del primo scroll (vedi journey.prewarm): subito dopo il
-  // primo disegno, appena la pagina è libera, così non ritarda la comparsa del sito
-  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
-  requestAnimationFrame(() => idle(() => { try { journey.prewarm(); journey.greet(); } catch (e) { stop3D(e); } }, { timeout: 1200 }));
+  // Tutto pronto prima di mostrare la scena: shader compilati senza bloccare la pagina, poi texture,
+  // ombre e i momenti principali del viaggio (journey.prewarm). Solo alla fine si scopre il canvas.
+  const nextFrame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  await compileScene(stage);
+  await nextFrame();
+  await journey.prewarm(nextFrame);
+  canvas.style.visibility = '';
+  // l'immagine di attesa si toglie dopo che il disegno è arrivato sullo schermo
+  nextFrame().then(nextFrame).then(() => { document.querySelector('.poster')?.remove(); journey.greet(); });
   // Pioggia: si anima solo mentre è visibile, a 30 fotogrammi al secondo (leggera sul telefono),
   // e mai con "riduci movimento" (resta ferma).
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let lastRain = 0;
+  // Se gli fotogrammi consecutivi sono lenti (sotto circa 45 al secondo) si abbassa la risoluzione
+  // del disegno, un gradino per volta fino a 1. Non risale: cambiare avanti e indietro si noterebbe.
+  let ratio = stage.renderer.getPixelRatio();
+  let last = 0, sum = 0, count = 0;
   const tick = (time) => {
     if (journey.rainActive && !reduceMotion.matches && !document.hidden && time - lastRain >= 1 / 30) {
       lastRain = time;
       backdrop.setTime(time);
       journey.markDirty();
     }
-    if (!journey.consumeDirty()) return;
+    if (journey.offscreen || !journey.consumeDirty()) { last = 0; return; }
+    if (last && time - last < 0.5) { sum += time - last; count++; }
+    last = time;
+    if (count >= 30) {
+      if (sum / count > 0.022 && ratio > 1) {
+        ratio = Math.max(1, ratio - 0.25);
+        stage.renderer.setPixelRatio(ratio);
+        last = 0;
+      }
+      sum = count = 0;
+    }
     try { stage.render(); } catch (e) { gsap.ticker.remove(tick); stop3D(e); }
   };
   gsap.ticker.add(tick);
