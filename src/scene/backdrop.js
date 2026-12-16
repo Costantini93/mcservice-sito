@@ -8,11 +8,17 @@ import * as THREE from 'three';
 
 import { drawRoofTiles, drawAttic } from './placeholders.js';
 
+// ---------- stile dello sfondo ----------
+// Normale: fondale da studio, come in un catalogo. Con ?cielo nell'indirizzo si vede lo stile
+// precedente (pioggia, sole, stelle), per confrontarli.
+export const STUDIO = typeof location === 'undefined' || !new URLSearchParams(location.search).has('cielo');
+
 // ---------- cielo degli strati ----------
 // Condiviso con la falda (roof.js), che sfuma direttamente in questo stesso cielo: niente fondo chiaro
 // in mezzo. Richiede anche uViewAspect (float) e uBase (vec3, colore di fondo lineare).
 // skySRGB: colori in sRGB; skyColor: lineare.
 export const SKY_GLSL = /* glsl */`
+  ${STUDIO ? '#define STUDIO' : ''}
   uniform float uSky, uTime;
   uniform vec2 uFocus;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -21,8 +27,24 @@ export const SKY_GLSL = /* glsl */`
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
   float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+  // fondale da studio: tinta unita che sfuma, luce morbida dietro la finestra e piano appena
+  // più scuro in basso. Tra gli strati cambia solo il tono; per la tenda diventa grafite.
+  vec3 studioPhase(int k, vec2 uv, vec2 p) {
+    vec3 top = vec3(0.805, 0.822, 0.838), bottom = vec3(0.725, 0.742, 0.760); // alluminio: freddo
+    if (k == 2) { top = vec3(0.885, 0.877, 0.860); bottom = vec3(0.800, 0.788, 0.768); } // vetro: neutro
+    if (k == 3) { top = vec3(0.872, 0.835, 0.788); bottom = vec3(0.778, 0.735, 0.684); } // legno: caldo
+    if (k == 4) { top = vec3(0.140, 0.146, 0.160); bottom = vec3(0.205, 0.210, 0.224); } // tenda: buio
+    vec3 c = mix(bottom, top, smoothstep(0.05, 0.75, uv.y));
+    float g = length((p - uFocus * vec2(uViewAspect, 1.0)) * vec2(0.8, 1.0));
+    c += (k == 4 ? 0.16 : 0.085) * exp(-g * g * 2.4);
+    c *= 1.0 - 0.07 * smoothstep(0.35, 1.25, length((uv - 0.5) * vec2(1.25, 1.0)) * 1.4); // bordi
+    return c + (hash(p * 913.0) - 0.5) / 255.0; // grana: niente fasce nella sfumatura
+  }
   vec3 skyPhase(int k, vec2 uv, vec2 p, float drift) {
     if (k == 0) return pow(uBase, vec3(1.0 / 2.2));
+    #ifdef STUDIO
+    return studioPhase(k, uv, p);
+    #endif
     if (k == 1) { // coperto: grigio chiaro, nubi basse appena accennate
       vec3 c = mix(vec3(0.80, 0.82, 0.83), vec3(0.64, 0.67, 0.70), uv.y);
       float n = fbm(p * 1.8 + vec2(drift, 0.0));
@@ -77,7 +99,9 @@ export const SKY_GLSL = /* glsl */`
     float drift = v * 0.35; // le nuvole scorrono con lo scroll
     vec3 c = mix(skyPhase(i, uv, p, drift), skyPhase(i + 1, uv, p, drift), t);
     float wet = 1.0 - smoothstep(0.0, 0.7, abs(v - 1.0)); // pioggia solo attorno alla fase 1
+    #ifndef STUDIO
     if (wet > 0.001) c = mix(c, vec3(0.93, 0.95, 0.97), rain(p) * wet);
+    #endif
     return c;
   }
   vec3 skyColor(vec2 uv) { return pow(skySRGB(uv), vec3(2.2)); }
@@ -100,6 +124,8 @@ export function createBackdrop({ base = '#ecebe8' } = {}) {
     // foto verticale a bassa risoluzione su schermo largo: intera e nitida in una colonna (centro x),
     // con ai lati la stessa foto molto sfocata e scurita. 0 = riempimento normale.
     uRoomContain: { value: 0 }, uRoomContainX: { value: 0.66 },
+    // ombre morbide sul fondale, una per strato: centro (x,y), mezza larghezza, intensità (0..1)
+    uShade: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     // cielo degli strati: 0 fondo chiaro, 1 coperto con pioggia, 2 sole, 3 tardo pomeriggio, 4 notte
     uSky: { value: 0 },
     uTime: { value: 0 }, // fa cadere la pioggia (fermo con "riduci movimento")
@@ -118,6 +144,7 @@ export function createBackdrop({ base = '#ecebe8' } = {}) {
       uniform float uRoomContain, uRoomContainX;
       uniform vec3 uBase;
       uniform vec2 uHole[4];
+      uniform vec4 uShade[4];
       varying vec2 vUv;
       vec2 cover(vec2 uv, float texAspect, float zoom) {
         uv -= 0.5;
@@ -140,6 +167,14 @@ export function createBackdrop({ base = '#ecebe8' } = {}) {
 
       void main() {
         vec3 col = uSky > 0.001 ? skyColor(vUv) : uBase;
+        float shade = 0.0;
+        for (int i = 0; i < 4; i++) {
+          vec2 d = (vUv - uShade[i].xy) * vec2(uViewAspect, 1.0);
+          float w = max(uShade[i].z * uViewAspect, 0.001);
+          vec2 q = d / vec2(w, 0.022 + w * 0.06);
+          shade = max(shade, uShade[i].w * exp(-dot(q, q) * 1.6));
+        }
+        col *= 1.0 - 0.17 * shade;
         if (uRoofMix > 0.001) {
           vec3 roof = blurred(uRoof, cover(vUv, uRoofAspect, uRoofZoom), uRoofBlur);
           if (uHoleMix > 0.001) {

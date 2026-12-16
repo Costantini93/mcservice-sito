@@ -6,26 +6,28 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { LAYER_ORDER } from './scene/window.js';
+import { LAYER_ORDER, FRAME_LIGHT, ROOF_PLANE_Z } from './scene/window.js';
 import { ROOF_VIEW, roofPose, layersPose, crossPose } from './scene/poses.js';
 import { ATTIC_PORTRAIT_SHIFT } from './scene/placeholders.js';
+import { STUDIO } from './scene/backdrop.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const STEP = 1.2; // durata di ogni strato nella timeline (unità relative)
+const OPEN_DEG = 30; // apertura a bilico mostrata sul tetto, nella prima schermata
 const LAYERS_FOV = 30;
 const CROSS_FOV = 50;
 const CROSS_SPREAD = 3.5;
-// quanto esce la finestra dalla falda prima di muoversi: il telaio in legno (profondo 0.09, sotto il
-// piano dei coppi) deve finire tutto sopra i colmi dei coppi (circa -0.02), con un margine
+// quanto esce la finestra dalla falda prima di muoversi: il telaio in legno (fondo a -0.056, sotto il
+// piano dei coppi) deve finire tutto sopra i colmi dei coppi (circa +0.005), con un margine
 const LIFT_OUT = 0.14; // nell'attraversamento gli spazi si allargano: tunnel da attraversare
 // Zone dello schermo (coordinate -1..1) dove stanno la finestra e la pila esplosa
 // (la distanza tra gli strati non è fissa: la calcola minSpread() perché non si coprano)
 const REGION = {
   // orizzontale: dal bordo della colonna di testo (circa -0.2) al margine destro
   // roofX/roofY: centro della finestra sul tetto (coordinate -1..1); a destra del titolo su schermo largo
-  // (x1 0.86: la tenda dello strato 4, la più a destra, resta lontana dal bordo)
-  landscape: { roofX: 0.3, roofY: -0.02, layers: { x0: -0.14, x1: 0.86, y0: -0.84, y1: 0.8 } },
+  // (x0 si misura sulla pagina: bordo destro delle didascalie, vedi measuredRegion)
+  landscape: { roofX: 0.3, roofY: -0.02, layers: { x0: -0.14, x1: 0.95, y0: -0.84, y1: 0.8 } },
   // verticale: tra la barra in alto e il titolo dello strato
   portrait: { roofX: 0, roofY: 0.42, roofZoomOut: 1.7, layers: { x0: -0.95, x1: 0.95, y0: -0.3, y1: 0.82 } },
 };
@@ -66,6 +68,8 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     room: 0, // ambiente luminoso dopo l'attraversamento
     veil: 0, // la foto della mansarda copre anche la finestra (dissolvenza finale)
     bw: 0, // la tenda rientra nel telaio in legno prima dell'attraversamento
+    hello: 0, // l'anta che si apre da sola sul tetto, dopo il caricamento (vedi greet)
+    shut: 0, // ...e si richiude al primo scroll, mentre la finestra comincia a uscire
     sky: 0, // cielo degli strati: 0 fondo chiaro, 1 pioggia, 2 sole, 3 tardo pomeriggio, 4 notte
     glint: -0.4, // posizione del riflesso di sole sul vetro (attraversa da -0.4 a 1.4)
   };
@@ -85,11 +89,12 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
 
   // ---------- impaginazione ----------
   // Punti degli spigoli di ogni strato, in coordinate mondo, con la pila esplosa di "spread"
-  function layerPoints(spread) {
+  function layerPoints(spread, pose = Q.layers) {
     for (const n of LAYER_ORDER) win.setLayerExplode(n, spread);
     win.setBlind(1);
+    win.setOpen(0); // le misure degli strati si fanno a finestra chiusa, a qualunque scroll
     win.root.position.set(0, 0, 0);
-    win.root.quaternion.copy(Q.layers);
+    win.root.quaternion.copy(pose);
     win.root.updateMatrixWorld(true);
     const out = {};
     for (const n of LAYER_ORDER) {
@@ -128,8 +133,10 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
 
   // Trova distanza della camera e spostamento della finestra perché la pila esplosa
   // stia tutta nella sua zona dello schermo.
-  function fitLayers(region, spread) {
-    const byLayer = layerPoints(spread);
+  // blindIn: la tenda è ancora nel telaio in legno (strati 1-3): la pila è più corta.
+  function fitLayers(region, spread, { blindIn = false, pose } = {}) {
+    const byLayer = layerPoints(spread, pose);
+    if (blindIn) byLayer.blind = [];
     const pts = LAYER_ORDER.flatMap((n) => byLayer[n]);
     const c = cam.clone();
     c.fov = LAYERS_FOV;
@@ -158,6 +165,8 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
 
   // Zona libera misurata sulla pagina: sotto la barra in alto e (su telefono) sopra la didascalia
   // più alta, così la pila non finisce mai sotto i testi, qualunque sia l'altezza dello schermo.
+  // Su schermo largo la pila va dal bordo destro delle didascalie al margine destro, il più grande
+  // possibile.
   // La misura non dipende dallo scroll: si ricalcola anche a pagina già scrollata (foto della
   // mansarda che arriva tardi, rotazione), e deve dare sempre lo stesso risultato.
   function measuredRegion(R, portrait) {
@@ -180,8 +189,47 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
         return c.getBoundingClientRect().top - origin - (Number(gsap.getProperty(c, 'y')) || 0);
       });
       if (tops.length) reg.y0 = Math.max(reg.y0, toNdc(Math.min(...tops) - 16));
+    } else {
+      // offsetLeft/offsetWidth: non cambiano con lo scroll né con l'animazione del testo (solo verticale)
+      const W = stage.renderer.domElement.clientWidth || innerWidth;
+      const right = Math.max(0, ...Object.values(el.captions).map((c) => c.offsetLeft + c.offsetWidth));
+      if (right) reg.x0 = (2 * (right + 32)) / W - 1;
     }
     return reg;
+  }
+
+  // Prima schermata. Su telefono la finestra va nello spazio tra la barra e il titolo, misurato sulla
+  // pagina: se lo spazio è poco si allontana la camera, così non passa mai dietro le scritte.
+  function roofView(R, portrait) {
+    let z = ROOF_VIEW.cameraZ * (R.roofZoomOut ?? 1);
+    const fov = ROOF_VIEW.fov;
+    let x = R.roofX * halfH(z, fov) * cam.aspect, y = R.roofY * halfH(z, fov);
+    const H = stage.renderer.domElement.clientHeight || innerHeight;
+    const hero = portrait && el.hero;
+    // offsetTop non cambia con lo scroll né con l'animazione del titolo
+    const textTop = hero ? hero.offsetTop : 0;
+    document.documentElement.style.setProperty('--velo', hero ? `${Math.round(H - textTop)}px` : '50%');
+    if (!hero) return { z, fov, x, y };
+    const top = (el.topbar?.getBoundingClientRect().bottom ?? 70) + 4;
+    const room = Math.max(120, textTop - 10 - top); // altezza disponibile in pixel
+    // ingombro di finestra e raccordo sulla falda inclinata (coordinate della falda)
+    const corners = [[-0.5, -0.66, 0], [0.5, -0.66, 0], [-0.5, 0.66, 0], [0.5, 0.66, 0]].map((c) => new THREE.Vector3(...c).applyQuaternion(Q.roof));
+    const c = cam.clone();
+    c.fov = fov;
+    const span = (dist, cy) => {
+      c.position.set(0, 0, dist); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
+      let y0 = 1e9, y1 = -1e9;
+      for (const p of corners) { v.copy(p); v.y += cy; v.project(c); const px = (1 - v.y) * H / 2; y0 = Math.min(y0, px); y1 = Math.max(y1, px); }
+      return { y0, y1 };
+    };
+    const center = top + room / 2;
+    for (let i = 0; i < 6; i++) {
+      const m = span(z, y);
+      const scale = (m.y1 - m.y0) / room;
+      if (scale > 1) z *= scale;
+      y += ((m.y0 + m.y1) / 2 - center) * (2 * halfH(z, fov)) / H;
+    }
+    return { z, fov, x, y };
   }
 
   function layout() {
@@ -201,14 +249,13 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
       }
       spread = hi; fit = fitHi;
     }
+    // finché la tenda non esce, la camera sta più vicina e gli strati si vedono più grandi
+    const front = fitLayers(region, spread, { blindIn: true });
     L = {
       portrait,
       spread,
-      roof: {
-        z: ROOF_VIEW.cameraZ * (R.roofZoomOut ?? 1), fov: ROOF_VIEW.fov,
-        x: R.roofX * halfH(ROOF_VIEW.cameraZ * (R.roofZoomOut ?? 1), ROOF_VIEW.fov) * cam.aspect,
-        y: R.roofY * halfH(ROOF_VIEW.cameraZ * (R.roofZoomOut ?? 1), ROOF_VIEW.fov),
-      },
+      front: { z: front.z, x: front.ox, y: front.oy },
+      roof: roofView(R, portrait),
       layers: { z: fit.z, x: fit.ox, y: fit.oy },
       // la camera finisce oltre il telaio in legno (con la tenda dentro): gli strati restano alle spalle
       crossEnd: win.explodeOffset.wood * CROSS_SPREAD - 0.5,
@@ -222,12 +269,36 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
   }
 
   const roomShift = new THREE.Vector2();
+  // ombre sul fondale da studio: sotto ogni strato. Su schermo largo poggiano su un piano comune.
+  const box = new THREE.Box3();
+  const feet = LAYER_ORDER.map(() => ({ x: 0, y: 0, w: 0 }));
+  function shade(amount) {
+    const uniform = backdrop.uniforms.uShade.value;
+    if (amount <= 0.001) { uniform.forEach((u) => u.set(0, 0, 0, 0)); return; }
+    let floor = Infinity;
+    LAYER_ORDER.forEach((n, i) => {
+      box.setFromObject(win.layers[n]);
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9;
+      for (let k = 0; k < 8; k++) {
+        v.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).project(cam);
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y);
+      }
+      feet[i] = { x: (x0 + x1) / 4 + 0.5, y: y0 / 2 + 0.5, w: (x1 - x0) / 4 };
+      floor = Math.min(floor, feet[i].y);
+    });
+    feet.forEach((f, i) => uniform[i].set(f.x, (L.portrait ? f.y : floor) - 0.035, f.w, amount));
+  }
+  const roofPoint = new THREE.Vector3();
   const hole = [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()];
-  const holeLocal = [[-0.28, -0.39], [0.28, -0.39], [0.28, 0.39], [-0.28, 0.39]].map(([x, y]) => new THREE.Vector3(x, y, -0.09));
+  // luce del telaio in legno, sulla sua faccia interna
+  const holeLocal = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(x * FRAME_LIGHT.w / 2, y * FRAME_LIGHT.h / 2, FRAME_LIGHT.zBack));
 
   function apply() {
+    // inquadratura di arrivo: pila con la tenda ancora nel legno → pila completa
+    const at = (k) => lerp(L.front[k], L.layers[k], S.e_blind);
+    const view = { x: at('x'), y: at('y'), z: at('z') };
     // camera
-    const zLayers = lerp(L.roof.z, L.layers.z, S.p1);
+    const zLayers = lerp(L.roof.z, view.z, S.p1);
     cam.fov = lerp(lerp(L.roof.fov, LAYERS_FOV, S.p1), CROSS_FOV, S.cz);
     cam.position.set(0, 0, lerp(zLayers, L.crossEnd, S.cz));
     cam.updateProjectionMatrix();
@@ -238,8 +309,8 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     if (S.p2 > 0) q.slerp(Q.cross, S.p2);
     win.root.quaternion.copy(q);
     win.root.position.set(
-      lerp(lerp(L.roof.x, L.layers.x, S.p1), 0, S.p2),
-      lerp(lerp(L.roof.y, L.layers.y, S.p1), 0, S.p2),
+      lerp(lerp(L.roof.x, view.x, S.p1), 0, S.p2),
+      lerp(lerp(L.roof.y, view.y, S.p1), 0, S.p2),
       0,
     );
     // uscita dalla falda: spostamento lungo la perpendicolare al tetto (si riassorbe durante l'avvicinamento)
@@ -258,7 +329,17 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
       win.setLayerExplode('blind', blindZ / off.blind);
     }
     win.setBlind(S.blind);
+    win.setOpen(OPEN_DEG * S.hello * (1 - S.shut));
     win.root.updateMatrixWorld(true);
+    // finché la finestra è nella falda, la parte sotto il piano del tetto non si vede: uscendo
+    // emerge dal tetto. Spento appena comincia l'avvicinamento (la finestra è già fuori).
+    if (roof && win.clipPlane && S.roof > 0.001 && S.p1 < 0.02) {
+      win.clipPlane.setFromNormalAndCoplanarPoint(
+        v.set(0, 0, 1).applyQuaternion(Q.roof),
+        roofPoint.set(0, 0, ROOF_PLANE_Z).applyMatrix4(roof.group.matrixWorld),
+      );
+    } else win.clipOff?.();
+    win.syncClip(); // l'anta aperta non si taglia: la sua parte che entra si vede dal vano
 
     // ombra sotto la finestra
     stage.ground.position.set(win.root.position.x, win.root.position.y - 0.85, 0);
@@ -295,6 +376,8 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     // non si calcola (non si vede).
     const skyShown = S.roof < 0.999 ? Math.max(S.sky, 1) : S.sky;
     backdrop.set({ sky: skyShown });
+    // le ombre compaiono quando il tetto è sfumato e spariscono entrando nella finestra
+    shade(STUDIO ? (1 - S.roof) * (1 - S.cz) * (1 - S.room) : 0);
     v.set(0, 0, 0).applyMatrix4(win.root.matrixWorld).project(cam);
     backdrop.setFocus((v.x + 1) / 2, (v.y + 1) / 2);
     // entrando nella mansarda le luci tornano diurne insieme alla stanza
@@ -304,7 +387,7 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     // su cielo scuro testi e pulsanti passano ai colori chiari (finché la mansarda non copre il cielo)
     const dark = S.sky > 3.45 && S.room < 0.5;
     if (dark !== skyDark) { skyDark = dark; document.documentElement.classList.toggle('sky-dark', dark); }
-    rainActive = Math.abs(skyShown - 1) < 0.7 && S.roof < 0.999 && S.room < 0.99;
+    rainActive = !STUDIO && Math.abs(skyShown - 1) < 0.7 && S.roof < 0.999 && S.room < 0.99;
     dirty = true;
   }
 
@@ -316,19 +399,21 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
   // 1-2. TETTO e AVVICINAMENTO: un solo movimento continuo che risponde dal primo pixel di scroll
   // (niente pausa iniziale). Le fasi si sovrappongono, così non ci sono soste tra l'una e l'altra.
   // Il titolo sfuma piano, in modo lineare
-  tl.to(el.hero, { autoAlpha: 0, y: -30, duration: 0.9, ease: 'none' }, 0);
+  tl.to(el.hero, { autoAlpha: 0, y: -30, duration: 0.35, ease: 'none' }, 0.3);
   // la finestra esce dritta dalla falda già dal primo pixel (parte con velocità, non da ferma)...
-  tl.to(S, { lift: 1, duration: 0.6, ease: 'sine.out' }, 0);
+  tl.to(S, { lift: 1, duration: 0.45, ease: 'sine.out' }, 0);
+  // l'anta aperta si richiude mentre la finestra comincia a uscire
+  tl.to(S, { shut: 1, duration: 0.3, ease: 'sine.out' }, 0);
   // ...e mentre esce comincia a spostarsi e ruotare verso gli strati
-  tl.to(S, { p1: 1, duration: 1.6, ease: 'sine.inOut' }, 0.35);
+  tl.to(S, { p1: 1, duration: 1.1, ease: 'sine.inOut' }, 0.15);
   // il tetto (coppi, scossaline e vano insieme) si dissolve direttamente nel cielo grigio
-  tl.to(S, { roof: 0, duration: 1.2, ease: 'sine.inOut' }, 0);
+  tl.to(S, { roof: 0, duration: 0.9, ease: 'sine.inOut' }, 0);
   // (ombra a terra disattivata nel viaggio: con la pila esplosa vista a tre quarti
   //  diventava una striscia radente; resta nell'anteprima del modello)
 
   // 3. STRATI: uno alla volta. Gli altri restano solidi ma desaturati.
   //    Il testo precedente sparisce del tutto prima che compaia il successivo.
-  const t3 = 2.1;
+  const t3 = 0.6;
   LAYER_ORDER.forEach((n, i) => {
     const t0 = t3 + i * STEP;
     const cap = el.captions[n];
@@ -343,7 +428,7 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
     tl.to(cap, { autoAlpha: 0, y: -20, duration: 0.2 }, t0 + STEP - 0.3);
     // cielo: cambia tra un testo e il successivo. Il primo (grigio, pioggia) è già dietro la falda
     // quando questa comincia a sfumare (vedi apply); qui passano gradualmente solo le luci della finestra
-    if (i === 0) tl.fromTo(S, { sky: 0 }, { sky: 1, duration: 1.4, ease: 'sine.inOut', immediateRender: false }, 0.2);
+    if (i === 0) tl.fromTo(S, { sky: 0 }, { sky: 1, duration: 0.8, ease: 'sine.inOut', immediateRender: false }, 0.1);
     else tl.fromTo(S, { sky: i }, { sky: i + 1, duration: 0.45, ease: 'power1.inOut', immediateRender: false }, t0 - 0.22);
     // strato 2 (vetro): il sole esce e il suo riflesso attraversa la lastra
     if (n === 'glass') tl.fromTo(S, { glint: -0.4 }, { glint: 1.4, duration: 0.75, ease: 'power1.inOut', immediateRender: false }, t0 + 0.2);
@@ -402,21 +487,28 @@ export function createJourney({ stage, win, backdrop, roof = null, skyLights = n
   // sfuma, cielo con pioggia, strati, riflesso, mansarda, velo) e torna allo stato attuale, tutto
   // nello stesso istante: si vede solo l'ultimo disegno. Così shader, texture e cielo sono pronti
   // prima del primo scroll e non vengono preparati durante il movimento.
-  // Solo i momenti che portano qualcosa di nuovo: falda che sfuma nel cielo con pioggia (0.6),
-  // riflesso sul vetro (3.3), tenda e notte (5.7), mansarda e velo (8.2).
+  // Solo i momenti che portano qualcosa di nuovo: falda che sfuma nel cielo (0.4),
+  // riflesso sul vetro (1.95), tenda e notte (4.35), mansarda e velo (6.85).
   function prewarm() {
     const t0 = performance.now();
     const at = tl.progress();
     const dur = tl.duration();
     try {
-      for (const t of [0.6, 3.3, 5.7, 8.2]) { tl.progress(t / dur); stage.render(); }
+      for (const t of [0.4, 1.8, 4.2, 6.7]) { tl.progress(t / dur); stage.render(); }
     } finally {
       tl.progress(at); apply();
     }
     stage.render();
     api.prewarmMs = Math.round(performance.now() - t0);
   }
+  // l'anta si apre da sola, una volta, quando la scena è pronta. Con "riduci movimento" è già
+  // aperta, senza animazione.
+  function greet() {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    gsap.to(S, { hello: 1, duration: still ? 0 : 1.8, delay: still ? 0 : 1.2, ease: 'sine.inOut', onUpdate: () => L && apply() });
+  }
   const api = {
+    greet,
     timeline: tl,
     trigger: st,
     postTrigger: stPost,

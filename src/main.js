@@ -8,7 +8,7 @@ import { company, images, colors, requests } from './config.js';
 import { it } from './content/it.js';
 import { createStage, webglAvailable } from './scene/stage.js';
 import { createBackdrop } from './scene/backdrop.js';
-import { createWindow } from './scene/window.js';
+import { createWindow, loadWindowAsset } from './scene/window.js';
 import { createJourney } from './journey.js';
 import { createRoof } from './scene/roof.js';
 import { createSkyLights, createGlint } from './scene/sky.js';
@@ -24,6 +24,26 @@ for (const node of document.querySelectorAll('[data-t]')) {
   const key = node.dataset.t;
   node.textContent = key === 'company' ? company.name : get(key) ?? `[testo mancante: ${key}]`;
 }
+// ---------- vantaggi e passi: schede che compaiono scorrendo ----------
+for (const list of document.querySelectorAll('[data-list]')) {
+  for (const { title, text } of get(list.dataset.list) ?? []) {
+    const li = document.createElement('li');
+    li.className = 'card-info reveal';
+    li.append(
+      Object.assign(document.createElement('h3'), { textContent: title }),
+      Object.assign(document.createElement('p'), { textContent: text }),
+    );
+    list.append(li);
+  }
+}
+// senza IntersectionObserver o con "riduci movimento" sono subito visibili
+if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const reveal = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); reveal.unobserve(e.target); }
+  }, { rootMargin: '0px 0px -12% 0px' });
+  for (const node of document.querySelectorAll('.reveal')) { node.classList.add('is-waiting'); reveal.observe(node); }
+}
+
 // ---------- dati aziendali da src/config.js ----------
 for (const node of document.querySelectorAll('[data-c]')) node.textContent = company[node.dataset.c] ?? '';
 // a capo dopo la prima virgola (indirizzo: via e numero, poi CAP e città)
@@ -51,14 +71,19 @@ if (company.logo) {
 const galleryList = document.querySelector('.gallery');
 const lightbox = document.querySelector('.lightbox');
 const lightboxImg = lightbox.querySelector('img');
+const lightboxText = lightbox.querySelector('.lightbox-caption');
 for (const [key, src] of Object.entries(images.gallery)) {
   const alt = it.gallery.items[key] ?? '';
   const li = document.createElement('li');
   const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'thumb' });
   btn.setAttribute('aria-label', `${it.gallery.open}: ${alt}`);
   btn.append(Object.assign(document.createElement('img'), { src, alt: '', loading: 'lazy', decoding: 'async' }));
-  btn.addEventListener('click', () => { lightboxImg.src = src; lightboxImg.alt = alt; lightbox.showModal(); });
+  // didascalia (intervento, zona, prima/dopo): compare solo se compilata in content/it.js
+  const { intervento = '', zona = '', fase = '' } = it.gallery.captions[key] ?? {};
+  const caption = [fase, intervento, zona].map((s) => s.trim()).filter(Boolean).join(' · ');
+  btn.addEventListener('click', () => { lightboxImg.src = src; lightboxImg.alt = alt; lightboxText.textContent = caption; lightboxText.hidden = !caption; lightbox.showModal(); });
   li.append(btn);
+  if (caption) li.append(Object.assign(document.createElement('p'), { className: 'thumb-caption', textContent: caption }));
   galleryList.append(li);
 }
 lightbox.querySelector('button').addEventListener('click', () => lightbox.close());
@@ -139,10 +164,12 @@ function showStaticWindow(reason) {
 }
 
 // ---------- scena 3D ----------
-function start3D() {
+async function start3D() {
   const canvas = document.getElementById('scene');
   const stage = createStage(canvas, { fov: 30, shadow: true });
-  const win = createWindow();
+  stage.renderer.localClippingEnabled = true; // taglio della finestra sul piano del tetto (journey.js)
+  // modello della finestra (public/models/finestra_bilico.glb, ~2,3 MB): la scena parte quando è arrivato
+  const win = createWindow(await loadWindowAsset());
   stage.scene.add(win.root);
   stage.ground.position.y = -0.75;
   // sfondi: foto se ci sono (config.js), altrimenti falda di coppi e mansarda disegnate
@@ -155,7 +182,7 @@ function start3D() {
   stage.scene.add(backdrop.mesh);
   // falda di coppi 3D in cui è montata la finestra (prima schermata)
   // la falda sfuma direttamente nel cielo dello sfondo (stesse uniform)
-  const roof = createRoof({ background: colors.background, aluminium: colors.aluminium, sky: backdrop.uniforms });
+  const roof = createRoof({ background: colors.background, sky: backdrop.uniforms, flashing: win.flashing });
   stage.scene.add(roof.group);
 
   // cielo degli strati: luci che cambiano con il cielo e riflesso di sole sul vetro
@@ -186,14 +213,16 @@ function start3D() {
     lastW = w; lastH = h;
     stage.resize(); backdrop.setAspect(stage.camera.aspect); loadRoom(); journey.invalidate(); ScrollTrigger.refresh();
   });
-  // con il carattere definitivo (Archivo) le didascalie cambiano altezza: la zona della finestra
+  // con il carattere definitivo le didascalie cambiano altezza: la zona della finestra
   // si misura di nuovo una volta, appena il carattere è pronto (di solito prima del primo scroll)
   document.fonts?.ready.then(() => journey.invalidate());
   stage.render(); // primo disegno subito: se fallisce lo si scopre qui, non a pagina "pronta"
+  // la scena c'è: l'immagine di attesa si toglie dopo che il disegno è arrivato sullo schermo
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.poster')?.remove()));
   // scena, texture e cielo pronti prima del primo scroll (vedi journey.prewarm): subito dopo il
   // primo disegno, appena la pagina è libera, così non ritarda la comparsa del sito
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
-  requestAnimationFrame(() => idle(() => { try { journey.prewarm(); } catch (e) { stop3D(e); } }, { timeout: 1200 }));
+  requestAnimationFrame(() => idle(() => { try { journey.prewarm(); journey.greet(); } catch (e) { stop3D(e); } }, { timeout: 1200 }));
   // Pioggia: si anima solo mentre è visibile, a 30 fotogrammi al secondo (leggera sul telefono),
   // e mai con "riduci movimento" (resta ferma).
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -223,7 +252,8 @@ function stop3D(reason) {
 }
 if (!webglAvailable()) showStaticWindow('WebGL non supportato');
 else {
-  try { journey3D = start3D(); } catch (e) { stop3D(e); }
+  // il modello arriva in modo asincrono: un errore (anche di caricamento) porta all'immagine fissa
+  start3D().then((j) => { journey3D = j; }, stop3D);
 }
 
 window.__ready = true;

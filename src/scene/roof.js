@@ -2,17 +2,19 @@
 // Coordinate locali della falda: x lungo la gronda, y verso il colmo, z fuori dal tetto.
 // La finestra chiusa sta nell'origine con il vetro nel piano xy (come il modello in window.js).
 // Contiene: coppi a canale e di copertura (con rilievo, bordo, variazioni di colore),
-// scossaline in alluminio (laterali e superiore; sotto, il telaio appoggia sui coppi), ombra di contatto
+// raccordo del modello della finestra (scossaline laterali e superiore, grembiule sui coppi), ombra di contatto
 // e il vano scuro sotto il vetro. Tutti i materiali possono sfumare verso il colore di fondo.
 import * as THREE from 'three';
-import { SKY_GLSL } from './backdrop.js';
+import { SKY_GLSL, STUDIO } from './backdrop.js';
 
-// ---- misure (unità del modello: la finestra è larga 0.705 e alta 0.97) ----
+// ---- misure (unità del modello: la finestra è larga 0.78 e alta 0.98, scossaline fino a ±0.494) ----
 const COL = 0.1; // passo tra canale e coppo di copertura
 const ROW = 0.3; // parte in vista di ogni fila
 const LEN = 0.38; // lunghezza del coppo (si sovrappone alla fila sopra)
 const R_CANALE = 0.085, R_COPPO = 0.075;
-const DECK = -0.2; // piano del tavolato
+// piano del tavolato: i colmi dei coppi arrivano a circa +0.005, appena sotto il piano delle
+// scossaline del modello (z 0.009), così scossaline e grembiule appoggiano sui coppi
+const DECK = -0.185;
 const LIFT = 0.016; // il bordo basso di ogni coppo poggia sulla fila sotto
 const ROW0 = 0.58; // una fila comincia appena sopra la scossalina superiore
 // ingombro della finestra con le scossaline: qui non si posano coppi
@@ -80,21 +82,53 @@ function terracottaTexture() {
   return t;
 }
 
-// profilo (x, z) estruso lungo y: per le scossaline laterali e superiore
-function profileStrip(points, y0, y1) {
-  const pos = [], idx = [];
-  for (const y of [y0, y1]) for (const [x, z] of points) pos.push(x, y, z);
-  const n = points.length;
-  for (let i = 0; i < n - 1; i++) idx.push(i, i + 1, n + i, i + 1, n + i + 1, n + i);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx); g.computeVertexNormals();
-  return g;
+// Il grembiule del modello ha onde con un passo diverso da quello dei coppi: in alcuni punti i colmi
+// lo bucavano. Come un vero grembiule in piombo, si adagia sui coppi: ogni suo vertice sotto la
+// finestra sale fino alla superficie del coppo, se sta più in basso.
+function layOnTiles(flashing, covers) {
+  const MARGIN = 0.007; // copre anche le piccole rotazioni casuali dei coppi
+  const height = (x, y) => {
+    let h = -Infinity;
+    for (const { p, s, sy } of covers) {
+      const dx = Math.abs(x - p.x), v = (y - p.y) / (LEN * sy);
+      if (v < -0.03 || v > 1.03 || dx > R_COPPO * 1.2) continue;
+      const k = THREE.MathUtils.clamp(v, 0, 1);
+      const rad = THREE.MathUtils.lerp(R_COPPO * 1.08, R_COPPO * 0.9, k) * s;
+      // poco oltre il fianco del coppo si scende in modo continuo, senza gradini
+      const side = dx < rad ? Math.sqrt(rad * rad - dx * dx) : -(dx - rad) * 2;
+      h = Math.max(h, p.z + side + LIFT * (1 - k));
+    }
+    return h + MARGIN;
+  };
+  flashing.updateMatrixWorld(true); // non ha ancora un genitore: coordinate = coordinate della falda
+  const q = new THREE.Vector3();
+  flashing.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry = o.geometry.clone();
+    const pos = o.geometry.attributes.position, nor = o.geometry.attributes.normal, inv = o.matrixWorld.clone().invert();
+    const n = new THREE.Vector3(), normalMatrix = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      q.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      if (q.y > HOLE.yBottom) continue; // solo il grembiule, sotto la finestra
+      // la faccia di sotto resta un filo più bassa di quella di sopra, o si compenetrerebbero
+      n.fromBufferAttribute(nor, i).applyMatrix3(normalMatrix);
+      const h = height(q.x, q.y) - (n.z < 0 ? 0.004 : 0);
+      if (h <= q.z) continue;
+      q.z = h; q.applyMatrix4(inv);
+      pos.setXYZ(i, q.x, q.y, q.z);
+    }
+    pos.needsUpdate = true;
+    o.geometry.computeVertexNormals();
+    o.geometry.computeBoundingBox();
+    o.geometry.computeBoundingSphere();
+  });
 }
 
 // sky: le uniform del cielo dello sfondo (backdrop.uniforms). La falda sfuma in quel cielo,
 // pixel per pixel: si dissolve direttamente nel cielo che c'è dietro (senza, nel colore di fondo).
-export function createRoof({ background = '#ecebe8', aluminium = '#4f5457', sky = null } = {}) {
+// flashing: il raccordo del modello della finestra (scossaline e grembiule, win.flashing).
+// Resta sulla falda quando la finestra ne esce.
+export function createRoof({ background = '#ecebe8', sky = null, flashing = null } = {}) {
   const group = new THREE.Group();
   group.name = 'falda';
   const fade = { value: 0 };
@@ -103,7 +137,7 @@ export function createRoof({ background = '#ecebe8', aluminium = '#4f5457', sky 
   // scurisce attorno al profilo della finestra, più lunga verso valle. Non tocca mai la finestra
   // e non dipende dal punto di vista (niente piano d'ombra sospeso, niente bordi netti).
   const invGroup = { value: new THREE.Matrix4() };
-  const WIN = { c: new THREE.Vector2(0, 0.0175), h: new THREE.Vector2(0.36, 0.5025) }; // profilo del telaio sulla falda
+  const WIN = { c: new THREE.Vector2(0, -0.03), h: new THREE.Vector2(0.494, 0.704) }; // profilo delle scossaline sulla falda
   const res = { value: new THREE.Vector2(1, 1) }; // dimensioni del disegno in pixel (coordinate del cielo)
   const skyU = sky ?? { uSky: { value: 0 }, uTime: { value: 0 }, uFocus: { value: new THREE.Vector2() }, uViewAspect: { value: 1 }, uBase: { value: new THREE.Color(background) } };
   const fadeable = (m, contact = 0) => {
@@ -138,14 +172,20 @@ export function createRoof({ background = '#ecebe8', aluminium = '#4f5457', sky 
   // ---- coppi ----
   const tex = terracottaTexture();
   const tileMat = fadeable(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.92, metalness: 0, envMapIntensity: 0.4, side: THREE.DoubleSide }), 0.55);
-  const palette = ['#a0573c', '#955039', '#a9624a', '#8a4b36', '#a2614d', '#ac6a55', '#8f5d50', '#7c675c'].map((h) => new THREE.Color(h));
+  // studio: cotto più spento e uniforme, così la finestra risalta
+  const palette = (STUDIO
+    ? ['#8b6557', '#836053', '#91695a', '#7d5d52', '#87675b', '#8f6d60', '#7f645b', '#766862']
+    : ['#a0573c', '#955039', '#a9624a', '#8a4b36', '#a2614d', '#ac6a55', '#8f5d50', '#7c675c']).map((h) => new THREE.Color(h));
   const r = rng(7);
+  const covers = []; // coppi di copertura posati: il grembiule si appoggia sui loro colmi
   const place = (convex) => {
     const mats = [];
-    for (let k = -11; k <= 10; k++) {
+    for (let k = -16; k <= 10; k++) { // file in più in basso: su schermi bassi la camera sta più lontana
       const y0 = ROW0 + k * ROW;
       for (let cIdx = -32; cIdx <= 32; cIdx++) {
-        const isCover = Math.abs(cIdx) % 2 === 0;
+        // canale al centro (x 0, ±0.2, ...): le onde del grembiule (passo 0.23) scendono nei canali
+        // e appoggiano sui coppi di copertura (x ±0.1, ±0.3, ...)
+        const isCover = Math.abs(cIdx) % 2 === 1;
         if (isCover !== convex) continue;
         const x = cIdx * COL, half = convex ? R_COPPO : R_CANALE;
         const overlapX = Math.abs(x) - half < HOLE.x;
@@ -160,6 +200,7 @@ export function createRoof({ background = '#ecebe8', aluminium = '#4f5457', sky 
         const s = 0.97 + r() * 0.06;
         m.compose(new THREE.Vector3(x + (r() - 0.5) * 0.008, y0 + (r() - 0.5) * 0.012, zBase), new THREE.Quaternion().setFromEuler(jit), new THREE.Vector3(s, sy, s));
         mats.push(m);
+        if (convex) covers.push({ p: new THREE.Vector3().setFromMatrixPosition(m), s, sy });
       }
     }
     const mesh = new THREE.InstancedMesh(coppoGeometry(convex), tileMat, mats.length);
@@ -174,40 +215,30 @@ export function createRoof({ background = '#ecebe8', aluminium = '#4f5457', sky 
   group.add(place(false), place(true));
 
   // tavolato scuro tra i canali
-  const deck = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), fadeable(new THREE.MeshStandardMaterial({ color: '#2b211b', roughness: 1 }), 0.4));
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(9, 11), fadeable(new THREE.MeshStandardMaterial({ color: '#2b211b', roughness: 1 }), 0.4));
   deck.position.set(0, 0.5, DECK - 0.002);
   group.add(deck);
 
-  // ---- scossaline in alluminio antracite ----
-  const alu = fadeable(new THREE.MeshStandardMaterial({ color: aluminium, metalness: 0.55, roughness: 0.42, envMapIntensity: 0.9, side: THREE.DoubleSide }), 0.35);
-  // (sotto la finestra niente grembiule: il telaio appoggia direttamente sui coppi)
-  for (const s of [-1, 1]) { // laterali: canale di scolo tra telaio e coppi
-    const prof = [[0.352, -0.035], [0.362, -0.1], [0.405, -0.11], [0.435, -0.07]].map(([x, z]) => [s * x, z]);
-    const side = new THREE.Mesh(profileStrip(prof, HOLE.yBottom - 0.02, HOLE.yTop + 0.06), alu);
-    side.receiveShadow = true;
-    group.add(side);
-  }
-  { // superiore: parte dal cappello della finestra e scende sotto i coppi della fila sopra
-    const g = new THREE.PlaneGeometry(2 * HOLE.x + 0.06, 0.2, 2, 8);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const y = 0.49 + (p.getY(i) + 0.1); // da 0.49 a 0.69
-      const t = THREE.MathUtils.clamp((y - 0.49) / (ROW0 - 0.49), 0, 1);
-      p.setXYZ(i, p.getX(i), y, THREE.MathUtils.lerp(-0.035, DECK + 0.012, THREE.MathUtils.smoothstep(t, 0, 1)));
-    }
-    g.computeVertexNormals();
-    const top = new THREE.Mesh(g, alu);
-    top.receiveShadow = true;
-    group.add(top);
+  // ---- raccordo del modello: scossaline laterali e superiore, grembiule pieghettato sui coppi ----
+  // (la fila di coppi sopra la finestra copre la scossalina superiore, il grembiule copre quelli sotto)
+  if (flashing) {
+    flashing.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = fadeable(o.material, 0.35);
+      o.receiveShadow = true; o.castShadow = false;
+    });
+    layOnTiles(flashing, covers);
+    group.add(flashing);
   }
 
-  // ---- vano sotto il vetro: interno in penombra ----
+  // ---- vano sotto il vetro: interno in penombra (dalla faccia interna del telaio in giù) ----
   {
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.9, 0.6), fadeable(new THREE.MeshStandardMaterial({ color: '#4a423b', roughness: 1, side: THREE.BackSide })));
-    shaft.position.set(0, 0, -0.1 - 0.3);
+    const W = 0.68, H = 0.88, D = 0.6, Z0 = -0.056; // luce del telaio in legno
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), fadeable(new THREE.MeshStandardMaterial({ color: '#4a423b', roughness: 1, side: THREE.BackSide })));
+    shaft.position.set(0, 0, Z0 - D / 2);
     // luce più chiara in basso, come una stanza illuminata
     const g = shaft.geometry, p = g.attributes.position, c = [];
-    for (let i = 0; i < p.count; i++) { const k = 0.55 + 0.45 * (0.5 - p.getY(i) / 0.9) * (p.getZ(i) < 0 ? 1 : 0.6); c.push(k, k, k); }
+    for (let i = 0; i < p.count; i++) { const k = 0.55 + 0.45 * (0.5 - p.getY(i) / H) * (p.getZ(i) < 0 ? 1 : 0.6); c.push(k, k, k); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
     shaft.material.vertexColors = true;
     group.add(shaft);

@@ -9,7 +9,7 @@ body { overflow-x: hidden; }
   transition: background-color .2s, color .2s, border-color .2s;
 }
 .btn:hover { background: #000; border-color: #000; }
-.btn-small { padding: 9px 16px; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; } /* area di tocco ≥ 44 px */
+.btn-small { padding: 9px 16px; font-size: 16px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; } /* area di tocco ≥ 44 px */
 .btn-ghost { background: rgba(246, 245, 242, .88); color: var(--text); border-color: rgba(43, 45, 47, .25); }
 .btn-ghost:hover { background: var(--surface); border-color: var(--text); color: var(--text); }
 
@@ -24,7 +24,7 @@ body { overflow-x: hidden; }
   padding: 14px clamp(20px, 4vw, 56px); pointer-events: none;
 }
 .topbar > * { pointer-events: auto; }
-.brand { font-weight: 700; font-stretch: 115%; letter-spacing: .01em; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+.brand { font-weight: 700; letter-spacing: .01em; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
 /* logo provvisorio (public/img/logo.png, fondo trasparente): l'altezza fissa basta, la larghezza segue */
 /* logo senza fondo: le linee grigie diventano antracite scuro (leggibili sul cielo azzurro e sui fondi chiari);
    sul cielo notturno diventano chiare (regola .sky-dark più sotto) */
@@ -45,6 +45,9 @@ body { overflow-x: hidden; }
 /* altezze della scena e dell'intro in lvh (schermo intero, barra degli indirizzi nascosta): non
    cambiano quando sul telefono la barra compare o scompare; vh resta per i browser senza lvh */
 #scene { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 0; display: block; }
+/* stessa posizione della scena, sotto di lei: la copre il primo disegno (poi viene tolta) */
+.poster img { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 0; object-fit: cover; }
+.no-webgl .poster { display: none; }
 /* velo chiaro a sinistra per leggere il titolo sul tetto, senza perdere il tono caldo */
 .scrim {
   position: fixed; inset: 0; z-index: 1; pointer-events: none;
@@ -53,7 +56,7 @@ body { overflow-x: hidden; }
 main { position: relative; z-index: 2; }
 
 /* intro */
-.intro { height: 570vh; height: 570lvh; } /* intro accorciata di un terzo (era 800vh): circa 62vh di scroll per strato */
+.intro { height: 413vh; height: 413lvh; } /* circa 40vh di scroll per strato (lo scorrimento è un terzo in meno di prima) */
 .intro-sticky { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; }
 .hero, .caption {
   position: absolute; left: clamp(20px, 6vw, 96px); top: 50%; transform: translateY(-50%);
@@ -64,7 +67,7 @@ main { position: relative; z-index: 2; }
 .lead { font-size: clamp(17px, 1.4vw, 20px); color: var(--muted); margin: 0 0 28px; max-width: 26rem; }
 /* sottotitolo sopra le tegole: antracite e un po' più pieno, per leggerlo anche dove il velo è più trasparente */
 .hero .lead { color: var(--text); font-weight: 500; text-wrap: pretty; }
-.scroll-hint { margin-top: 40px; font-size: 14px; color: var(--muted); }
+.scroll-hint { margin-top: 40px; font-size: 16px; color: var(--muted); }
 .scroll-hint::before { content: ''; display: inline-block; width: 28px; height: 1px; background: currentColor; vertical-align: middle; margin-right: 10px; }
 
 .caption { visibility: hidden; opacity: 0; }
@@ -118,6 +121,24 @@ main { position: relative; z-index: 2; }
 .section h2 { font-size: clamp(28px, 3.2vw, 40px); line-height: 1.1; letter-spacing: -.015em; margin: 0 0 10px; }
 .section-text { color: var(--muted); margin: 0 0 28px; font-size: 18px; }
 
+/* vantaggi e passi */
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; counter-reset: passo; }
+.card-info { background: var(--surface); border: 1px solid rgba(43, 45, 47, .14); border-radius: var(--radius); padding: 22px 22px 24px; }
+.card-info h3 { margin: 0 0 8px; font-size: clamp(20px, 2vw, 24px); }
+.card-info p { margin: 0; color: var(--muted); font-size: 17px; }
+.card-info::before { content: ''; display: block; width: 36px; height: 3px; margin: 0 0 16px; border-radius: 2px; background: var(--accent); }
+.steps .card-info { counter-increment: passo; }
+.steps .card-info::before { content: counter(passo); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--text); color: #fff; font-weight: 600; }
+/* comparsa allo scroll, una dopo l'altra (classi messe da main.js) */
+.reveal.is-waiting { opacity: 0; transform: translateY(24px); }
+.reveal { transition: opacity .55s ease, transform .55s ease; }
+.reveal.is-waiting.is-in { opacity: 1; transform: none; }
+.cards li:nth-child(2) { transition-delay: .12s; }
+.cards li:nth-child(3) { transition-delay: .24s; }
+.invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 28px; }
+.invite p { margin: 0; font-size: clamp(20px, 2.4vw, 26px); font-weight: 600; line-height: 1.25; }
+@media (max-width: 760px) { .cards { grid-template-columns: 1fr; } }
+
 /* grandine */
 .hail-card {
   display: grid; grid-template-columns: 200px 1fr; gap: clamp(20px, 4vw, 48px); align-items: center;
@@ -135,6 +156,9 @@ main { position: relative; z-index: 2; }
 .thumb:hover img { transform: scale(1.04); }
 .lightbox { border: 0; padding: 12px; border-radius: var(--radius); background: var(--surface); max-width: min(92vw, 560px); text-align: right; }
 .lightbox::backdrop { background: rgba(43, 45, 47, .7); }
+.lightbox-caption { margin: 0 0 12px; text-align: left; font-size: 16px; }
+.lightbox-caption[hidden] { display: none; }
+.thumb-caption { margin: 6px 2px 0; font-size: 16px; line-height: 1.35; color: var(--muted); }
 .lightbox img { display: block; max-width: 100%; max-height: 78vh; margin: 0 auto 12px; border-radius: 8px; }
 
 /* contatti */
@@ -211,7 +235,7 @@ main { position: relative; z-index: 2; }
 /* giorno e fascia preferiti */
 .rq-slot { border: 0; padding: 0; }
 .rq-slot legend { display: block; font-weight: 600; font-size: 16px; margin: 0 0 2px; padding: 0; }
-.rq-slot-hint { margin: 0 0 10px; color: var(--muted); font-size: 15px; }
+.rq-slot-hint { margin: 0 0 10px; color: var(--muted); font-size: 16px; }
 .rq-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 560px; }
 .rq-day {
   display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 64px; padding: 6px 2px;
@@ -240,7 +264,7 @@ main { position: relative; z-index: 2; }
 .rq-band.is-busy input { cursor: not-allowed; }
 .rq-band.is-busy .rq-slot-time { text-decoration: line-through; text-decoration-thickness: 2px; }
 .rq-slot-busy { font-size: 12px; font-weight: 600; }
-.rq-slot-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+.rq-slot-note { margin: 10px 0 0; color: var(--muted); font-size: 16px; }
 .rq-slot-note[hidden], .rq-slot-note:empty { display: none; }
 .rq-slot-clear { margin: 10px 0 0; padding: 8px 0; min-height: 44px; border: 0; background: none; color: var(--text); font-weight: 600; font-size: 15px; text-decoration: underline; cursor: pointer; }
 .rq-slot-clear[hidden] { display: none; }
@@ -258,18 +282,19 @@ main { position: relative; z-index: 2; }
 .rq-whatsapp { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; }
 .rq-whatsapp .icon { color: var(--whatsapp); }
 @media (max-width: 560px) { .rq-actions .btn, .rq-whatsapp { width: 100%; } }
-.rq-privacy { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+.rq-privacy { margin: 12px 0 0; color: var(--muted); font-size: 16px; }
 /* esito dell'invio: conferma (ambra) o errore (rosso), sempre con WhatsApp */
 .rq-box { margin: 18px 0 0; padding: 16px 18px; border-radius: 12px; background: rgba(201, 138, 43, .12); border-left: 4px solid var(--accent); }
 .rq-box.is-error { background: rgba(163, 52, 31, .08); border-left-color: var(--error); }
-.rq-box-title { margin: 0 0 4px; font-weight: 700; font-stretch: 115%; font-size: 17px; }
+.rq-box-title { margin: 0 0 4px; font-weight: 700; font-size: 17px; }
 .rq-box.is-error .rq-box-title { color: var(--error); }
-.rq-box-text { margin: 0 0 14px; font-size: 15px; }
-.rq-photos { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+.rq-box-text { margin: 0 0 14px; font-size: 16px; }
+.rq-photos { margin: 10px 0 0; color: var(--muted); font-size: 16px; }
 #contatti { padding-top: clamp(48px, 6vw, 72px); }
-.footer { max-width: 1120px; margin: 0 auto; padding: clamp(56px, 8vw, 96px) clamp(20px, 6vw, 96px) 48px; color: var(--muted); font-size: 14px; }
+.footer { max-width: 1120px; margin: 0 auto; padding: clamp(56px, 8vw, 96px) clamp(20px, 6vw, 96px) 48px; color: var(--muted); font-size: 16px; }
 .footer p { margin: 0 0 6px; }
 .footer strong { color: var(--text); }
+.footer a, .rq-privacy a { color: var(--accent-text); }
 
 /* indicatore e Salta intro */
 .journey-ui { position: fixed; right: clamp(16px, 3vw, 40px); bottom: clamp(16px, 3vw, 36px); z-index: 20; display: flex; align-items: center; gap: 14px; }
@@ -293,7 +318,7 @@ main { position: relative; z-index: 2; }
   .label-long { display: none; }
   .label-short { display: inline; }
   .hero, .caption {
-    top: auto; bottom: 104px; transform: none;
+    top: auto; bottom: 104px; bottom: calc(104px + 100lvh - 100svh); transform: none;
     left: 20px; right: 20px; max-width: none;
   }
   .hero h1 { font-size: clamp(32px, 9vw, 44px); margin-bottom: 12px; }
@@ -304,7 +329,7 @@ main { position: relative; z-index: 2; }
   /* velo del tetto: in basso per il titolo, in alto (più leggero) per il logo sulle tegole */
   .scrim { background:
     linear-gradient(180deg, rgba(236, 235, 232, .82) 0, rgba(236, 235, 232, .55) 110px, rgba(236, 235, 232, 0) 190px),
-    linear-gradient(0deg, rgba(236, 235, 232, .96) 0%, rgba(236, 235, 232, .86) 38%, rgba(236, 235, 232, 0) 62%); }
+    linear-gradient(0deg, rgba(236, 235, 232, .97) 0, rgba(236, 235, 232, .93) calc(var(--velo, 50%) - 24px), rgba(236, 235, 232, 0) calc(var(--velo, 50%) + 56px)); }
   /* su telefono il testo della mansarda sta in basso, sul pavimento, sotto il lucernario */
   /* (qui sale con l'intro e sfuma subito: "Chi siamo" entra dal basso, dove sta il testo) */
   .room-text { position: absolute; top: auto; bottom: 32px; left: 20px; right: 20px; max-width: none; }
@@ -314,6 +339,14 @@ main { position: relative; z-index: 2; }
   .after { align-items: flex-end; padding: 0 16px 120px; }
   .panel { padding: 26px 24px; }
   .journey-ui { right: 16px; bottom: 20px; }
+}
+/* telefoni bassi: titolo più compatto, così resta posto per la finestra */
+@media (orientation: portrait) and (max-height: 760px) {
+  .hero, .caption { bottom: 88px; bottom: calc(88px + 100lvh - 100svh); }
+  .hero h1 { font-size: clamp(28px, 8vw, 36px); margin-bottom: 8px; }
+  .hero .lead { font-size: 16px; line-height: 1.45; margin-bottom: 12px; }
+  .hero .btn { padding: 11px 20px; }
+  .scroll-hint { display: none; }
 }
 
 /* ---------- senza 3D (WebGL assente o in errore): immagine fissa della finestra ---------- */

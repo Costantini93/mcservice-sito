@@ -35,6 +35,11 @@
   </div>
 
   <!-- Scena 3D: contiene anche gli sfondi (tetto, fondo chiaro). Il velo aiuta a leggere il titolo. -->
+  <!-- immagine di attesa: la prima schermata, mostrata finché il modello 3D non è arrivato -->
+  <picture class="poster" aria-hidden="true">
+    <source media="(max-aspect-ratio: 1/1)" srcset="img/attesa-finestra-mobile.jpg" />
+    <img src="img/attesa-finestra.jpg" alt="" decoding="async" fetchpriority="high" />
+  </picture>
   <canvas id="scene" aria-hidden="true"></canvas>
   <div class="scrim" aria-hidden="true"></div>
 
@@ -76,6 +81,20 @@
 
     <!-- corpo del sito: fondo pieno, scorre sopra la mansarda -->
     <div class="body">
+      <section id="vantaggi" class="section" aria-labelledby="vantaggi-titolo">
+        <h2 id="vantaggi-titolo" data-t="benefits.title"></h2>
+        <ul class="cards" data-list="benefits.items"></ul>
+      </section>
+
+      <section id="come-lavoro" class="section" aria-labelledby="come-titolo">
+        <h2 id="come-titolo" data-t="steps.title"></h2>
+        <ol class="cards steps" data-list="steps.items"></ol>
+        <div class="invite reveal">
+          <p data-t="steps.invite"></p>
+          <a class="btn" href="#sopralluogo" data-t="steps.cta"></a>
+        </div>
+      </section>
+
       <section class="hail section" aria-labelledby="grandine-titolo">
         <div class="hail-card">
           <img class="hail-photo" data-img="hail" data-alt="hail.photoAlt" width="480" height="640" loading="lazy" />
@@ -146,7 +165,8 @@
           <div class="rq-actions">
             <button class="btn rq-send" type="submit"><span class="rq-send-label" data-t="request.send"></span></button>
           </div>
-          <p class="rq-privacy" data-t="request.privacy"></p>
+          <!-- informativa: si apre a parte, così non si perde quello che si è scritto -->
+          <p class="rq-privacy"><span data-t="request.privacy"></span> <a href="privacy/" target="_blank" rel="noopener" data-t="request.privacyLink"></a></p>
           <!-- esito dell'invio: conferma o errore, sempre con WhatsApp (numero in config.js → requests) -->
           <div class="rq-result" role="status" aria-live="polite">
             <div class="rq-box" hidden>
@@ -189,12 +209,15 @@
       </section>
 
       <footer class="footer">
-        <p><strong data-c="name"></strong> · <span data-c="address"></span> · <span data-c="vat"></span></p>      </footer>
+        <p><strong data-c="name"></strong> · <span data-c="address"></span> · <span data-c="vat"></span></p>
+        <p><a href="privacy/" data-t="request.privacyLink"></a></p>
+      </footer>
     </div>
   </main>
 
   <dialog class="lightbox">
     <img alt="" />
+    <p class="lightbox-caption" hidden></p>
     <button type="button" class="btn btn-ghost btn-small" data-t="gallery.close"></button>
   </dialog>
 

@@ -1,4 +1,5 @@
 // Dati aziendali e colori. Cambia qui: il resto del sito li legge da questo file.
+import { legal } from './legal.js';
 
 export const company = {
   name: 'MC Service',
@@ -12,7 +13,7 @@ export const company = {
   instagram: 'https://www.instagram.com/mc__service__/',
   instagramHandle: '@mc__service__',
   area: '[DA CONFERMARE]', // zona servita
-  vat: 'P.IVA [DA CONFERMARE]',
+  vat: `P.IVA ${legal.partitaIva}`, // si compila in src/legal.js
   // Logo provvisorio: per cambiarlo basta sovrascrivere public/img/logo.png (meglio con fondo trasparente),
   // o cambiare questo percorso. null = al posto del logo compare il nome scritto.
   logo: 'img/logo.png',
@@ -73,6 +74,5 @@ export const images = {
     'foto-04': 'img/lavori/mcservice-foto-04.jpg',
     'reel-2023': 'img/lavori/mcservice-reel-2023.jpg',
     'foto-07': 'img/lavori/mcservice-foto-07.jpg',
-    'foto-09': 'img/lavori/mcservice-foto-09.jpg',
   },
 };

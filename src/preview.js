@@ -1,7 +1,7 @@
 import './styles/base.css';
 import { Box3 } from 'three';
 import { createStage, studioBackground } from './scene/stage.js';
-import { createWindow } from './scene/window.js';
+import { createWindow, loadWindowAsset } from './scene/window.js';
 import { REFERENCE_VIEW, referencePose, explodedPose } from './scene/poses.js';
 import { images } from './config.js';
 import { it } from './content/it.js';
@@ -20,20 +20,21 @@ for (const id of ['ref', 'ref2']) {
 }
 
 // Montato e sovrapposizione: stessa camera, prospettiva e posa calcolate sulla foto
-function referenceView(id, { background, shadow }) {
+// (calcolate sul modello precedente: con il modello in scala reale la sovrapposizione non è più esatta)
+function referenceView(asset, id, { background, shadow }) {
   const stage = createStage(document.getElementById(id), {
     fov: REFERENCE_VIEW.fov, shadow, background: background ? studioBackground() : null,
   });
-  const w = createWindow();
+  const w = createWindow(asset);
   w.root.quaternion.copy(referencePose());
   stage.scene.add(w.root);
   stage.camera.position.set(...REFERENCE_VIEW.camera);
   return stage;
 }
 
-function explodedView(id) {
+function explodedView(asset, id) {
   const stage = createStage(document.getElementById(id), { fov: 26, background: studioBackground() });
-  const w = createWindow();
+  const w = createWindow(asset);
   w.root.quaternion.copy(explodedPose());
   w.setExplode(1);
   w.setBlind(0.75);
@@ -44,14 +45,15 @@ function explodedView(id) {
   return stage;
 }
 
+loadWindowAsset().then((asset) => {
 const stages = [
-  referenceView('mounted', { background: true, shadow: true }),
-  referenceView('overlay', { background: false, shadow: false }),
-  explodedView('exploded'),
+  referenceView(asset, 'mounted', { background: true, shadow: true }),
+  referenceView(asset, 'overlay', { background: false, shadow: false }),
+  explodedView(asset, 'exploded'),
 ];
 // Verifica: spazi tra strati nell'esploso (devono essere uguali e positivi)
 {
-  const probe = createWindow();
+  const probe = createWindow(asset);
   probe.setExplode(1);
   probe.setBlind(0.75);
   probe.root.updateMatrixWorld(true);
@@ -63,7 +65,8 @@ const stages = [
   console.log('Spazi esploso:', gaps.join(' | '));
 }
 
-const renderAll =() => stages.forEach((s) => { s.resize(); s.render(); });
+const renderAll = () => stages.forEach((s) => { s.resize(); s.render(); });
 addEventListener('resize', renderAll);
 renderAll();
 window.__ready = true;
+});

@@ -12,13 +12,13 @@ export const it = {
   // sezione "Danni da grandine?"
   hail: {
     title: 'Danni da grandine?',
-    text: 'Siamo disponibili per gli interventi urgenti su finestre da tetto danneggiate dalla grandine. Chiamaci e descrivici il danno.',
+    text: 'Intervengo con urgenza sulle finestre da tetto danneggiate dalla grandine. Chiamami e descrivimi il danno.',
     cta: 'Chiama ora',
     photoAlt: 'Tetto in coppi con diverse finestre da tetto',
   },
   hero: {
-    title: 'Finestre da tetto a Verona', // spazio fisso: "a" resta con "Verona"
-    text: '13 anni da tecnico in Velux. Consulenze, manutenzioni, riparazioni e sostituzioni: il lavoro lo seguo io.',
+    title: 'Dai luce alla tua mansarda',
+    text: 'Con la finestra da tetto giusta cambia tutta la casa: una stanza in più da vivere.',
     cta: 'Richiedi un sopralluogo',
     scrollHint: 'Scorri per vedere come è fatta',
   },
@@ -54,17 +54,37 @@ export const it = {
   // testo sulla foto della mansarda, alla fine dell'intro
   room: {
     title: 'La luce torna in casa',
-    text: 'Ripariamo e sostituiamo finestre per tetti a Verona.',
+    text: 'Riparo e sostituisco finestre per tetti a Verona.',
     cta: 'Richiedi un sopralluogo',
   },
   afterIntro: {
-    kicker: 'Chi siamo',
+    kicker: 'Chi sono',
     title: 'MC Service, Verona',
-    text: 'Il titolare ha lavorato 13 anni in Velux come tecnico specializzato. Oggi è un libero professionista e segue di persona consulenze, manutenzioni, riparazioni e sostituzioni di finestre per tetti.',
+    text: 'Ho lavorato 13 anni come tecnico specializzato in finestre da tetto. Oggi sono un libero professionista e seguo di persona consulenze, manutenzioni, riparazioni e sostituzioni di finestre per tetti.',
+  },
+  // tre vantaggi (compaiono scorrendo)
+  benefits: {
+    title: 'Cosa cambia',
+    items: [
+      { title: 'Più luce', text: 'La mansarda diventa luminosa e accogliente.' },
+      { title: 'Più isolamento', text: 'Più comfort in ogni stagione.' },
+      { title: 'Addio spifferi', text: 'Una posa corretta chiude bene ogni passaggio d’aria.' },
+    ],
+  },
+  // tre passi, in sequenza, e invito a lasciare il numero (porta al modulo)
+  steps: {
+    title: 'Come lavoro',
+    items: [
+      { title: 'Consulenza dedicata', text: 'Scegliamo insieme la soluzione più adatta.' },
+      { title: 'Installazione', text: 'Me ne occupo io.' },
+      { title: 'Controllo finale', text: 'Verifichi il lavoro insieme a me.' },
+    ],
+    invite: 'Lascia il tuo numero, ti richiamo io.',
+    cta: 'Richiedi un sopralluogo',
   },
   gallery: {
-    title: 'I nostri lavori',
-    text: 'Alcuni interventi recenti.',
+    title: 'I miei lavori',
+    text: 'Alcuni dei miei interventi recenti.',
     close: 'Chiudi',
     open: 'Apri la foto', // prefisso per lettori di schermo
     // descrizioni delle foto (chiavi come in config.js → images.gallery)
@@ -76,7 +96,17 @@ export const it = {
       'foto-04': 'Finestra da tetto vista da dentro, con tenda oscurante blu',
       'reel-2023': 'Finestre da tetto su un tetto in coppi',
       'foto-07': 'Finestra da tetto vista da dentro, con rivestimento in legno',
-      'foto-09': 'Locale commerciale con lucernari a soffitto',
+    },
+    // didascalie sotto le foto: scrivi tra gli apici. Ogni campo vuoto resta nascosto.
+    // fase: per esempio 'Prima', 'Dopo' oppure 'Prima e dopo'
+    captions: {
+      'foto-10': { intervento: '', zona: '', fase: '' },
+      'foto-05': { intervento: '', zona: '', fase: '' },
+      'foto-06': { intervento: '', zona: '', fase: '' },
+      'reel-gennaio': { intervento: '', zona: '', fase: '' },
+      'foto-04': { intervento: '', zona: '', fase: '' },
+      'reel-2023': { intervento: '', zona: '', fase: '' },
+      'foto-07': { intervento: '', zona: '', fase: '' },
     },
   },
   contact: {
@@ -88,12 +118,12 @@ export const it = {
     email: 'Email',
     address: 'Indirizzo',
     instagram: 'Instagram',
-    whatsapp: 'Scrivici su WhatsApp', // testo della scheda WhatsApp
+    whatsapp: 'Scrivimi su WhatsApp', // testo della scheda WhatsApp
   },
   // richiesta di sopralluogo: si invia da WhatsApp o dal programma di posta di chi scrive
   request: {
     title: 'Richiedi un sopralluogo',
-    text: 'Raccontaci cosa ti serve: ti richiamiamo per fissare il sopralluogo.',
+    text: 'Raccontami cosa ti serve e, se vuoi, scegli quando preferisci.',
     name: 'Nome',
     phone: 'Telefono',
     area: 'Comune o zona',
@@ -118,26 +148,27 @@ export const it = {
     // giorno e fascia preferiti (facoltativi)
     slot: {
       legend: 'Quando preferisci?',
-      hint: 'Ti confermiamo noi l’orario.',
+      hint: 'Ti confermo io l’orario.',
       days: 'Giorno preferito',
       slots: 'Fascia',
       busy: 'occupata',
       closed: 'non disponibile',
       full: 'tutto occupato',
       loading: 'Carico gli orari disponibili…',
-      failed: 'Non riusciamo a mostrare gli orari già occupati: scegli pure, ti confermiamo noi l’orario.',
+      failed: 'Non riesco a mostrare gli orari già occupati: scegli pure, ti confermo io l’orario.',
       clear: 'Togli la preferenza',
     },
     send: 'Invia la richiesta',
     sending: 'Invio in corso…',
     sent: 'Richiesta inviata',
-    privacy: 'I dati che scrivi vengono salvati solo per ricontattarti. Informativa privacy: [DA CONFERMARE]',
+    privacy: 'Uso i dati che scrivi per ricontattarti e gestire la tua richiesta.',
+    privacyLink: 'Privacy e cookie',
     photos: 'Potrai aggiungere le foto del danno direttamente nella chat.',
     // esito dell'invio
     okTitle: 'Richiesta ricevuta, grazie!',
-    okText: 'Ti ricontattiamo al numero che hai indicato per fissare il sopralluogo. Se vuoi, scrivici anche su WhatsApp: il messaggio è già pronto.',
+    okText: 'Ti ricontatto al numero che hai indicato per fissare il sopralluogo. Se vuoi, scrivimi anche su WhatsApp: il messaggio è già pronto.',
     okWhatsapp: 'Invia anche su WhatsApp',
-    failTitle: 'Non siamo riusciti a salvare la richiesta',
+    failTitle: 'La richiesta non è stata salvata',
     failText: 'Può essere un problema di connessione. Puoi riprovare tra poco, oppure inviarla subito su WhatsApp: il messaggio è già pronto e quello che hai scritto resta qui.',
     failWhatsapp: 'Invia su WhatsApp',
     slowTitle: 'Il salvataggio sta impiegando più del previsto',
@@ -145,7 +176,7 @@ export const it = {
     // errori accanto ai campi
     errors: {
       name: 'Scrivi il tuo nome.',
-      phoneMissing: 'Scrivi il numero di telefono: ti richiamiamo lì.',
+      phoneMissing: 'Scrivi il numero di telefono: ti richiamo lì.',
       phoneInvalid: 'Il numero non sembra corretto: controlla le cifre (per esempio 351 123 4567).',
       type: 'Scegli il tipo di intervento.',
     },
@@ -161,6 +192,120 @@ export const it = {
       water: 'Entra acqua o la finestra non si chiude',
       preference: 'Preferenza',
     },
+  },
+  // pagina /privacy (privacy e cookie). Le parti tra {parentesi} si compilano in src/legal.js.
+  // In ogni sezione: una stringa è un paragrafo, un elenco tra [ ] è un elenco puntato.
+  privacyPage: {
+    title: 'Privacy e cookie',
+    metaDescription: 'Come tratto i dati di chi usa il sito e mi chiede un sopralluogo.',
+    back: 'Torna al sito',
+    intro: 'Qui ti spiego quali dati raccolgo quando usi questo sito, perché lo faccio e quali diritti hai. È l’informativa prevista dall’articolo 13 del Regolamento (UE) 2016/679 (GDPR).',
+    updated: 'Ultimo aggiornamento: {aggiornata}',
+    sections: [
+      {
+        title: 'Chi è il titolare del trattamento',
+        body: [
+          'Il titolare, cioè chi decide come usare i tuoi dati, sono io:',
+          ['Nome e ragione sociale: {titolare}', 'Partita IVA: {partitaIva}', 'Sede: {sede}', 'Email: {email}', 'Telefono: {telefono}'],
+          'Per qualsiasi domanda sui tuoi dati scrivimi o chiamami.',
+        ],
+      },
+      {
+        title: 'Quali dati raccolgo',
+        body: [
+          'Quando mi mandi il modulo di richiesta ricevo:',
+          [
+            'nome e telefono (obbligatori);',
+            'tipo di intervento (obbligatorio);',
+            'zona, descrizione, giorno e fascia oraria preferiti (facoltativi);',
+            'se mi segnali che entra acqua, o scegli i danni da grandine, la richiesta viene segnata come urgente;',
+            'data e ora dell’invio.',
+          ],
+          'Se mi chiami o mi scrivi, uso i dati che mi dai (per esempio nome, numero e indirizzo dell’intervento) e posso annotare io la richiesta.',
+          'Per gestire l’appuntamento e il lavoro aggiungo ciò che serve: indirizzo, data e durata dell’intervento, note, esito e importo incassato.',
+          'Nella descrizione scrivi solo quello che serve per l’intervento: non inserire informazioni sulla salute o altri dati delicati.',
+          'Come per ogni sito, i fornitori che lo fanno funzionare ricevono anche dati tecnici, per esempio l’indirizzo IP. Succede anche se non invii niente: quando arrivi al modulo, il sito legge dal database gli orari già occupati.',
+        ],
+      },
+      {
+        title: 'Perché li uso e su quale base',
+        body: [
+          [
+            'Per rispondere alla tua richiesta, richiamarti, fissare il sopralluogo e preparare il preventivo: sono misure precontrattuali che mi chiedi tu (art. 6, paragrafo 1, lettera b del GDPR).',
+            'Se mi affidi il lavoro, per eseguirlo (art. 6.1.b) e per gli obblighi fiscali e contabili (art. 6.1.c).',
+            'Per far funzionare il sito e proteggerlo, attraverso i dati tecnici: è il mio legittimo interesse (art. 6.1.f).',
+          ],
+          'Non uso i tuoi dati per pubblicità, non li vendo, non ti profilo e non prendo decisioni automatizzate.',
+        ],
+      },
+      {
+        title: 'Devi per forza darmeli?',
+        body: [
+          'No, sei libero. Senza nome, telefono e tipo di intervento però il modulo non si invia e non posso ricontattarti.',
+          'I campi facoltativi puoi lasciarli vuoti: al massimo ti chiedo i dettagli al telefono.',
+        ],
+      },
+      {
+        title: 'Chi riceve i dati',
+        body: [
+          [
+            'Google (servizio Firebase): ospita il database delle richieste e le tratta per mio conto. Se la connessione al database non riesce, il software di Firebase può caricare una piccola immagine da www.google.com per controllare la rete.',
+            'GitHub (servizio GitHub Pages): ospita il sito e registra l’indirizzo IP di chi lo visita, per ragioni di sicurezza.',
+            'WhatsApp (Meta): solo se scegli tu di scrivermi lì. In quel caso valgono anche le regole di WhatsApp.',
+            'Il mio servizio di posta, Gmail di Google: solo se mi scrivi un’email.',
+            'Chi mi segue per la contabilità e le autorità: solo quando serve per un lavoro fatto o quando lo impone la legge.',
+          ],
+          'I collegamenti a Instagram e a Google Maps sono semplici link: il sito non carica nulla da loro finché non li apri.',
+        ],
+      },
+      {
+        title: 'Dati fuori dall’Unione europea',
+        body: [
+          'Località del database delle richieste: {regioneFirestore}.',
+          'Google e GitHub hanno sede negli Stati Uniti e alcuni dati possono essere trattati fuori dall’Unione europea. Entrambe dichiarano di aderire al Data Privacy Framework UE-USA e di usare, dove serve, le clausole contrattuali standard approvate dalla Commissione europea.',
+          'Puoi chiedermi maggiori informazioni su queste garanzie.',
+        ],
+      },
+      {
+        title: 'Per quanto tempo li conservo',
+        body: [
+          [
+            'Richieste che non diventano un lavoro: {conservazione} dall’ultimo contatto, poi le cancello.',
+            'Richieste che diventano un lavoro: {conservazioneLavori}.',
+            'Messaggi WhatsApp ed email: con gli stessi tempi.',
+            'Dati tecnici: per il tempo stabilito dai fornitori.',
+          ],
+        ],
+      },
+      {
+        title: 'I tuoi diritti',
+        body: [
+          'In qualsiasi momento puoi chiedermi di:',
+          [
+            'sapere quali tuoi dati ho e riceverne una copia;',
+            'correggerli o completarli;',
+            'cancellarli;',
+            'limitarne l’uso;',
+            'riceverli in un formato leggibile da un computer, per portarli altrove;',
+            'opporti all’uso basato sul mio legittimo interesse.',
+          ],
+          'Scrivi a {email}: ti rispondo entro un mese.',
+          'Se pensi che io non rispetti le regole, puoi presentare reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).',
+        ],
+      },
+      {
+        title: 'Cookie e memoria del browser',
+        body: [
+          'Questo sito non usa cookie. Non ci sono statistiche, pubblicità, pixel, controlli anti-robot, mappe o video incorporati, e i caratteri di scrittura sono salvati sul sito stesso. Per questo non vedi il banner dei cookie.',
+          'Il software di Firebase, necessario al modulo, salva però nel browser una piccola memoria tecnica (IndexedDB):',
+          [
+            'firebase-heartbeat-database: si crea quando arrivi al modulo. Contiene le date di utilizzo e la versione del software, che vengono comunicate a Google insieme alle richieste al database. Non contiene il tuo nome né ciò che scrivi.',
+            'firebaseLocalStorageDb: si crea solo nella mia area riservata, per tenere aperto il mio accesso. Chi visita il sito non ce l’ha.',
+          ],
+          'Puoi cancellare tutto quando vuoi dalle impostazioni del browser, alla voce sui dati dei siti.',
+        ],
+      },
+    ],
   },
   // portale di gestione delle richieste (/gestione, non collegato dal sito)
   admin: {
@@ -317,7 +462,7 @@ export const it = {
       add: 'Aggiungi',
       remove: 'Togli',
       none: 'Nessun giorno di ferie.',
-      hint: 'Nel modulo del sito i clienti non possono scegliere i giorni non lavorativi e quelli di ferie.',
+      hint: 'Nel modulo del sito i clienti non possono scegliere i giorni non lavorativi, quelli di ferie e i festivi (i festivi sono già compresi).',
       save: 'Salva',
       saved: 'Impostazioni salvate',
     },

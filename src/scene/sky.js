@@ -2,6 +2,8 @@
 // Il cielo va da 0 a 4: 0 = fondo chiaro (tetto e avvicinamento), 1 = coperto con pioggia,
 // 2 = si apre il sole, 3 = tardo pomeriggio, 4 = notte. I valori intermedi sfumano tra due fasi.
 import * as THREE from 'three';
+import { GLASS } from './window.js';
+import { STUDIO } from './backdrop.js';
 
 // Per ogni fase: luce principale (colore, intensità, posizione), schiarita, emisferica, riflessi
 // dell'ambiente e controluce.
@@ -13,6 +15,15 @@ const PRESETS = [
   // notte: luna fredda che illumina il fronte (l'alluminio resta grigio-azzurro, non nero) + controluce
   { key: ['#a9bcff', 1.35, [-1.2, 3.5, 3.5]], fill: 0.3, hemi: ['#5c78b8', '#141b2e', 0.85], env: 0.7, rim: 2.6 },
 ];
+// studio: la luce principale resta ferma, cambia solo il tono
+const KEY_POS = [1.6, 5, 2.2];
+const STUDIO_PRESETS = [
+  PRESETS[0],
+  { key: ['#e8eef6', 1.4, KEY_POS], fill: 0.5, hemi: ['#e4ebf2', '#a9adb1', 0.7], env: 0.9, rim: 0.2 },
+  { key: ['#fff8ec', 1.8, KEY_POS], fill: 0.45, hemi: ['#ffffff', '#c4bcae', 0.6], env: 1.0, rim: 0.2 },
+  { key: ['#ffdfb8', 1.7, KEY_POS], fill: 0.4, hemi: ['#ffe9cf', '#a8957e', 0.6], env: 0.85, rim: 0.25 },
+  { key: ['#d5deF5', 1.5, KEY_POS], fill: 0.5, hemi: ['#a9b4cf', '#3a3d45', 0.85], env: 0.9, rim: 3.2 },
+];
 const tmpA = new THREE.Color(), tmpB = new THREE.Color();
 const mixColor = (out, a, b, t) => out.copy(tmpA.set(a)).lerp(tmpB.set(b), t);
 
@@ -22,7 +33,8 @@ export function createSkyLights(stage) {
     apply(sky) {
       const v = THREE.MathUtils.clamp(sky, 0, 4);
       const i = Math.min(3, Math.floor(v)), t = THREE.MathUtils.smoothstep(v - i, 0, 1);
-      const A = PRESETS[i], B = PRESETS[i + 1];
+      const set = STUDIO ? STUDIO_PRESETS : PRESETS;
+      const A = set[i], B = set[i + 1];
       mixColor(stage.key.color, A.key[0], B.key[0], t);
       stage.key.intensity = THREE.MathUtils.lerp(A.key[1], B.key[1], t);
       pos.copy(pa.set(...A.key[2])).lerp(pb.set(...B.key[2]), t);
@@ -55,17 +67,19 @@ export function createGlint(win) {
   });
   // Un velo per ciascuna faccia della vetrocamera: secondo la posa la camera vede il vetro da fuori
   // o da dentro, e si vede quello rivolto verso di lei (l'altro è una faccia posteriore, scartata).
-  const geo = new THREE.PlaneGeometry(0.62, 0.84);
+  const geo = new THREE.PlaneGeometry(GLASS.w, GLASS.h);
+  // i veli stanno nel gruppo dell'anta (che ha l'origine sull'asse di bilico): quote relative a lui
+  const sash = win.layers.glass.userData.sash;
   const outer = new THREE.Mesh(geo, mat);
-  outer.position.z = 0.0795; // appena fuori dalla lastra esterna (da 0.073 a 0.078)
+  outer.position.z = GLASS.zOuter + 0.0015 - sash.position.z; // appena fuori dalla lastra esterna
   const inner = new THREE.Mesh(geo, mat);
-  inner.position.z = 0.0485; // appena dentro la lastra interna (da 0.050 a 0.055), rivolto all'interno
+  inner.position.z = GLASS.zInner - 0.0015 - sash.position.z; // appena dentro la lastra interna, rivolto all'interno
   inner.rotation.y = Math.PI;
   inner.scale.x = -1; // la banda scorre nello stesso verso su entrambe le facce
-  for (const m of [outer, inner]) { m.renderOrder = 5; win.layers.glass.userData.sash.add(m); }
+  for (const m of [outer, inner]) { m.renderOrder = 5; sash.add(m); }
   return {
     set(pos, amount) {
-      uniforms.uPos.value = pos; uniforms.uAmount.value = amount;
+      uniforms.uPos.value = pos; uniforms.uAmount.value = amount * (STUDIO ? 0.3 : 1);
       outer.visible = inner.visible = amount > 0.001;
     },
   };

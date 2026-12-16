@@ -44,9 +44,28 @@ export function nextDays(n, now = new Date()) {
   return Array.from({ length: n }, (_, i) => addDays(today, i + 1));
 }
 
+// Festivi nazionali italiani (con Pasquetta) e 21 maggio, patrono di Verona: mai prenotabili.
+// Il 4 ottobre (San Francesco) è di nuovo festa nazionale dal 2026.
+const FESTIVI_FISSI = ['01-01', '01-06', '04-25', '05-01', '05-21', '06-02', '08-15', '10-04', '11-01', '12-08', '12-25', '12-26'];
+// domenica di Pasqua (calendario gregoriano, metodo di Meeus)
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${y}-${pad(month)}-${pad(day)}`;
+}
+export function isHoliday(key) {
+  const y = Number(key.slice(0, 4));
+  if (y >= 2026 ? FESTIVI_FISSI.includes(key.slice(5)) : key.slice(5) !== '10-04' && FESTIVI_FISSI.includes(key.slice(5))) return true;
+  const sunday = easter(y);
+  return key === sunday || key === addDays(sunday, 1); // Pasqua e Pasquetta
+}
+
 export const DEFAULT_SETTINGS = { lavorativi: LAVORATIVI_PREDEFINITI, ferie: [] };
 export const isWorkingDay = (key, s = DEFAULT_SETTINGS) =>
-  (s.lavorativi ?? LAVORATIVI_PREDEFINITI).includes(weekday(key)) && !(s.ferie ?? []).includes(key);
+  (s.lavorativi ?? LAVORATIVI_PREDEFINITI).includes(weekday(key)) && !(s.ferie ?? []).includes(key) && !isHoliday(key);
 
 // Fasce occupate per giorno: una fascia è occupata se un intervento programmato la tocca,
 // anche solo in parte. docs: [{ id, data }] come nel portale. Restituisce Map giorno → [fasce].

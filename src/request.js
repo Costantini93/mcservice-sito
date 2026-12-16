@@ -51,7 +51,7 @@ export function setupRequest(form, { texts, whatsappHref }) {
       import('./firebase/availability-public.js')
         .then(({ loadAvailability }) => loadAvailability(picker.days[0], picker.days.at(-1)))
         .then((data) => { clearTimeout(timer); picker.set(data); })
-        .catch((err) => { clearTimeout(timer); console.warn('Disponibilità non caricate:', err?.code || err?.message || err); picker.fail(); });
+        .catch((err) => { clearTimeout(timer); console.error('Disponibilità non caricate:', err?.code || err?.message, err); picker.fail(); });
     };
     if ('IntersectionObserver' in window) {
       const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); ask(); } }, { rootMargin: '600px 0px' });
